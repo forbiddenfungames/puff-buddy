@@ -15,6 +15,19 @@ npm run dev
 Then open the printed URL (http://localhost:5173 by default). `npm run build`
 produces a static site in `dist/` you can host anywhere.
 
+## Publish on GitHub Pages
+
+Every push to `main` builds the site and deploys it to
+https://puff.forbiddenfungames.com/ via
+`.github/workflows/deploy.yml`. One-time setup in the GitHub repo: open
+**Settings → Pages** and set **Source** to **GitHub Actions**. Until that is
+done the deploy job fails; re-run it from the Actions tab afterwards, or push
+again.
+
+The workflow sets `BASE_PATH=/puff-tracker/` so asset URLs work under the
+repo subpath. If you move the site to a custom domain or a root URL, change
+that value (or drop it) in the workflow.
+
 ## How it works
 
 1. **New session** — choose the date, search a strain, enter grams. The
