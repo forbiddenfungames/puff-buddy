@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { findExact, loadStrains, searchStrains } from '../strains'
-import type { SessionStrain, Strain, StrainType } from '../types'
+import { TYPE_LABEL, type SessionStrain, type Strain } from '../types'
 
-const TYPE_LABEL: Record<StrainType, string> = {
-  indica: 'Indica',
-  sativa: 'Sativa',
-  hybrid: 'Hybrid',
-  unknown: 'Custom',
-}
 
 export function StrainPicker({
   value,

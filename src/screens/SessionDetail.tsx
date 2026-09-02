@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Feed } from '../components/Feed'
+import { copyRich, sessionBlocks, toHTML, toMarkdown } from '../readable'
 import { Tally } from '../components/Tally'
 import { noteCount, sessionMoods } from '../stats'
 import { fmtClock, fmtDate, fmtWords } from '../time'
-import type { Session, StrainType } from '../types'
+import { TYPE_LABEL, type Session } from '../types'
 
-const TYPE_LABEL: Record<StrainType, string> = {
-  indica: 'Indica',
-  sativa: 'Sativa',
-  hybrid: 'Hybrid',
-  unknown: 'Custom',
-}
 
 export function SessionDetail({
   session,
@@ -28,6 +23,17 @@ export function SessionDetail({
   onNew: () => void
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(null), 3500)
+    return () => clearTimeout(t)
+  }, [copied])
+
+  const copySession = async () => {
+    const blocks = sessionBlocks(session, 1)
+    setCopied((await copyRich(toHTML(blocks), toMarkdown(blocks))) ? 'ok' : 'fail')
+  }
   useEffect(() => {
     if (!confirmDelete) return
     const t = setTimeout(() => setConfirmDelete(false), 4000)
@@ -72,11 +78,20 @@ export function SessionDetail({
         <span className="sep">·</span>
         <span>lasted {fmtWords(duration)}</span>
       </div>
-      <div className="live-tally">
-        <Tally n={puffs} />
-        <span>
-          {puffs} {puffs === 1 ? 'puff' : 'puffs'}
-        </span>
+      <div className="detail-row">
+        <div className="live-tally">
+          <Tally n={puffs} />
+          <span>
+            {puffs} {puffs === 1 ? 'puff' : 'puffs'}
+          </span>
+        </div>
+        <div className="detail-copy">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={copySession}>
+            Copy as text
+          </button>
+          {copied === 'ok' && <span className="detail-copied">Copied. Paste it into Google Docs or Notes.</span>}
+          {copied === 'fail' && <span className="detail-copied is-error">Clipboard unavailable.</span>}
+        </div>
       </div>
 
       {totals.length > 0 && (

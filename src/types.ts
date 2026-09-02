@@ -54,3 +54,10 @@ export interface Store {
   /** The session currently in progress, if any */
   active: Session | null
 }
+
+export const TYPE_LABEL: Record<StrainType, string> = {
+  indica: 'Indica',
+  sativa: 'Sativa',
+  hybrid: 'Hybrid',
+  unknown: 'Custom',
+}

@@ -31,21 +31,11 @@ export default function App() {
         onNew={() => setView({ name: 'session' })}
       />
     ) : (
-      <HistoryScreen
-        sessions={store.sessions}
-        onOpen={id => setView({ name: 'detail', id })}
-        onExport={actions.exportJSON}
-        onImport={actions.importSessions}
-      />
+      <HistoryScreen store={store} onOpen={id => setView({ name: 'detail', id })} onImport={actions.importData} />
     )
   } else if (view.name === 'history') {
     content = (
-      <HistoryScreen
-        sessions={store.sessions}
-        onOpen={id => setView({ name: 'detail', id })}
-        onExport={actions.exportJSON}
-        onImport={actions.importSessions}
-      />
+      <HistoryScreen store={store} onOpen={id => setView({ name: 'detail', id })} onImport={actions.importData} />
     )
   } else if (live) {
     content = (

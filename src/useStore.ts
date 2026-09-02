@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { closeSession, type ImportedData } from './dataio'
 import type { Puff, PuffEvent, Session, SessionStrain, Store } from './types'
 
 const KEY = 'puff-tracker.v1'
@@ -47,21 +48,6 @@ export interface StartInput {
   date: string
   strain: SessionStrain
   grams: number
-}
-
-/** Very light validation for imported JSON: accepts an export of this app or a bare array. */
-export function parseImport(text: string): Session[] {
-  const data: unknown = JSON.parse(text)
-  const list = Array.isArray(data)
-    ? data
-    : data && typeof data === 'object' && Array.isArray((data as { sessions?: unknown }).sessions)
-      ? ((data as { sessions: unknown[] }).sessions)
-      : null
-  if (!list) throw new Error('Expected a JSON export from this app.')
-  return list.filter(
-    (s): s is Session =>
-      !!s && typeof s === 'object' && typeof (s as Session).id === 'string' && Array.isArray((s as Session).puffs),
-  )
 }
 
 export function useStore() {
@@ -154,18 +140,28 @@ export function useStore() {
         setStore(s => ({ ...s, sessions: s.sessions.filter(x => x.id !== id) }))
       },
 
-      /** Merges by id; existing sessions win. */
-      importSessions(list: Session[]) {
+      /**
+       * Merges a backup in: sessions already here are kept, new ones are added.
+       * A session that was in progress when the file was exported is filed as finished.
+       */
+      importData(data: ImportedData): { added: number; skipped: number; closedActive: boolean } {
+        // Ids already present here, counting the session in progress so it is never duplicated.
+        const have = new Set(ref.current.sessions.map(x => x.id))
+        if (ref.current.active) have.add(ref.current.active.id)
+        const incoming = data.sessions.slice()
+        let closedActive = false
+        if (data.active && !have.has(data.active.id) && !incoming.some(x => x.id === data.active!.id)) {
+          incoming.push(closeSession(data.active))
+          closedActive = true
+        }
+        const fresh = incoming.filter(x => !have.has(x.id))
         setStore(s => {
           const byId = new Map(s.sessions.map(x => [x.id, x]))
-          for (const x of list) if (!byId.has(x.id)) byId.set(x.id, x)
+          for (const x of incoming) if (!byId.has(x.id)) byId.set(x.id, x)
           const sessions = [...byId.values()].sort((a, b) => b.startedAt - a.startedAt)
           return { ...s, sessions }
         })
-      },
-
-      exportJSON(): string {
-        return JSON.stringify(ref.current, null, 2)
+        return { added: fresh.length, skipped: incoming.length - fresh.length, closedActive }
       },
     }
   }, [])

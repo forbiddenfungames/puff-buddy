@@ -37,9 +37,22 @@ running from the original timestamps.
 
 ## Data
 
-Sessions live in `localStorage` under the key `puff-tracker.v1`, so they stay in the
-browser you used. **History → Export JSON** downloads everything;
-**Import JSON** merges an export back in (existing sessions win on id clash).
+Sessions live in `localStorage` under the key `puff-tracker.v1`, so they stay in
+the browser you used. The **Your data** section at the bottom of History has:
+
+- **Copy as text** and **Download Markdown**: a readable log with a heading
+  per session and puff and one line per mood tap or note. Copy puts formatted
+  text on the clipboard, so pasting into Google Docs, Apple Notes or an email
+  keeps the headings and lists. Each session's detail view has its own
+  **Copy as text** button too.
+- **Export backup (JSON)**: everything, including a session in progress. This is
+  the file Import reads.
+- **Export spreadsheet (CSV)**: one row per mood tap or note (a puff with nothing
+  logged still gets a row), with session, strain, grams, puff number, timestamps
+  and seconds into the puff. Opens cleanly in Excel, Numbers or Google Sheets.
+- **Import backup**: merges a JSON backup in. Sessions already present are kept,
+  new ones are added, so importing the same file twice is safe. A session that
+  was in progress when the backup was made is filed as finished.
 
 Shape of a stored session:
 
