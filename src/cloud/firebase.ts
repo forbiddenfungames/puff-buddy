@@ -19,7 +19,7 @@ export function syncError(error: unknown): string {
   if (code.includes('popup-blocked')) return 'Allow pop-ups for this site, then try Google sign-in again.'
   if (code.includes('unauthorized-domain')) return 'Sign-in is not enabled for this website yet. Add its domain in Firebase Authentication settings.'
   if (code.includes('operation-not-allowed')) return 'Google sign-in needs to be enabled in Firebase Authentication.'
-  if (code.includes('permission-denied')) return 'Sync access was denied. Check that the account security rules have been published.'
+  if (code.includes('permission-denied')) return 'You are signed in, but the server refused a sync request. Retry sync after the app’s database rules are updated. Any saved device copies are listed in Device recovery.'
   if (code.includes('unavailable') || code.includes('network-request-failed')) return 'A connection is needed for this action. Your saved data is still available; reconnect and try again.'
   if (code.includes('resource-exhausted')) return 'The daily sync limit was reached. Your local data is still available. Try again when the limit resets.'
   return error instanceof Error ? error.message : 'Sync failed. Please try again.'

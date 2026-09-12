@@ -1,23 +1,21 @@
-import { loadStore } from '../useStore'
-import { SessionRepository } from './repository'
-
-const KEY = 'puff-tracker.v1'
-const CLAIM = KEY + '.owner'
+import type { SessionRepository } from './repository'
+import { DEVICE_OWNER, pendingDeviceCopy, preserveDeviceCopy } from './deviceRecovery'
 
 /** Only clear guest storage after a durable cloud copy and local recovery copy exist. */
 export async function migrateDevice(repository: SessionRepository, userId: string) {
   const migrate = async () => {
-    const owner = localStorage.getItem(CLAIM)
-    if (owner && owner !== userId) return ''
-    const store = loadStore()
-    if (!store.active && !store.sessions.length) return ''
-    const original = localStorage.getItem(KEY)
-    localStorage.setItem(CLAIM, userId)
+    const device = pendingDeviceCopy(userId)
+    if (!device) return ''
+    const store = device.data
+    if (store && !store.active && !store.sessions.length) return ''
+    localStorage.setItem(DEVICE_OWNER, userId)
+    // Back up before the first network write, including on failed imports.
+    preserveDeviceCopy(userId, device.raw)
+    if (!store) throw new Error('The device copy could not be imported. It has been kept; download it from Device recovery below.')
     const result = await repository.importData(store, true)
-    if (localStorage.getItem(KEY) !== original) throw new Error('Device data changed during import. Close other Puff Tracker tabs and retry sync. Your device copy has been kept.')
-    localStorage.setItem(`${KEY}.backup.${userId}`, JSON.stringify(store))
-    localStorage.removeItem(KEY)
-    localStorage.removeItem(CLAIM)
+    if (localStorage.getItem(device.key) !== device.raw) throw new Error('Device data changed during import. Close other Puff Tracker tabs and retry sync. Your device copy has been kept.')
+    localStorage.removeItem(device.key)
+    localStorage.removeItem(DEVICE_OWNER)
     return result.closedActive
       ? 'Device history imported. Your account already had an active session, so the device session was saved in History.'
       : 'Device history and session are now saved to your account.'

@@ -81,6 +81,11 @@ button:disabled { cursor: not-allowed; }
 .sync-button:disabled { opacity: 0.5; cursor: wait; }
 .sync-copy { color: var(--ink-3); font-size: 11px; line-height: 1.5; margin: 7px 0 0; }
 .sync-error { color: var(--danger); font-size: 13px; }
+.device-recovery { margin-top: 14px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; font-size: 12px; }
+.device-recovery summary { cursor: pointer; font-weight: 600; }
+.recovery-copy { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
+.recovery-copy ul { padding-left: 20px; line-height: 1.7; }
+.recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Typography and the welcome illustration */
 .h-display { font-family: var(--font-display); font-weight: 700; font-size: 38px; line-height: 1.08; letter-spacing: -0.04em; margin: 10px 0 8px; }

@@ -25,6 +25,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Rules are a separate Firebase release, not part of Pages hosting.
+      - run: npm run check:rules
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm run test:sync
+      - run: npm run test:recovery
       - run: npm run build
         env:
           # Repo name as the URL path: https://<user>.github.io/puff-tracker/

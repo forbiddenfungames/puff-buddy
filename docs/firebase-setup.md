@@ -49,6 +49,39 @@ Publish the updated `firestore.rules` when deploying session editing. The rules
 allow the retained puff-number list used to keep deleted puffs out of synced
 sessions and the zero-puff records produced by deleting every puff.
 
+The Pages workflow now runs the sync/recovery tests and `npm run check:rules`.
+`firestore-rules.release.json` records the hash of the rules verified as published
+for `puff-tracker-7781e`. When changing rules, test them, publish them in Firebase,
+verify the published version, and only then update the release record with the
+hash printed by the check and the publication time. Deploy compatible rule
+changes before publishing the app that uses them. The check is a recorded release
+gate; it does not authenticate to Firebase or detect later console rollbacks.
+
+## If sign-in succeeds but sessions appear missing
+
+The September 12 incident was a schema mismatch: the app imported sessions with
+`puffNumbers`, while the published rules still rejected that field. The rejected
+import left the phone's device data intact, but the signed-in interface showed
+empty cloud history. Publishing the updated rules and selecting **Retry sync**
+restored both sessions, as confirmed on the affected phone.
+
+Keep the browser's site data intact. After the rule repair, retry sync on the
+same phone, browser, and website where the sessions were recorded. Use the same
+Google account. Signing in on an empty device does not upload an empty store.
+
+The account panel now includes **Device recovery** whenever that browser has
+pending device data or a backup belonging to the signed-in account. It lists the
+saved sessions and offers **Download device copy** independently of cloud sync.
+Use **Retry device upload** for an unfinished migration, or **Restore missing
+sessions** for an older saved backup. Restore merges missing records, keeps
+existing cloud sessions and intentional deletions, and never removes the backup.
+
+Migration saves the exact input before its first cloud write. Distinct later
+migrations retain earlier recovery copies; retries do not create duplicate
+copies. Malformed inputs remain downloadable instead of becoming empty history.
+These recovery controls require publishing the updated frontend; the Firebase
+rule repair takes effect independently of a Pages deployment.
+
 ## Verify on two devices
 
 - Sign in on device A; check that existing history and the active session migrate.
@@ -90,7 +123,8 @@ users. The Spark plan has fixed free quotas; this integration does not enable
 billing. Check [Firebase pricing](https://firebase.google.com/pricing) for the
 current allowances.
 
-After migration the original device backup is retained locally under
-`puff-tracker.v1.backup.{firebaseUid}`. The normal **Export backup (JSON)** button
+Migration inputs are retained locally under
+`puff-tracker.v1.backup.{firebaseUid}` (with a numeric suffix for subsequent
+distinct copies). The normal **Export backup (JSON)** button
 exports your account's current data. A failed migration leaves the original
 device data intact and can be retried using **Retry sync**.

@@ -1,5 +1,6 @@
 import type { AuthState } from '../cloud/useAuth'
 import type { CloudState } from '../cloud/useCloudStore'
+import { DeviceRecovery } from './DeviceRecovery'
 
 export function SyncBar({ auth, cloud }: { auth: AuthState; cloud?: CloudState }) {
   const status = !cloud ? 'Device only'
@@ -31,6 +32,7 @@ export function SyncBar({ auth, cloud }: { auth: AuthState; cloud?: CloudState }
         <p>{auth.error || cloud?.error}</p>
         {cloud?.error && <button className="sync-button" type="button" disabled={cloud.busy || cloud.pending} onClick={cloud.retry}>Retry sync</button>}
       </div>}
+      {auth.user && cloud && <DeviceRecovery userId={auth.user.uid} cloud={cloud} />}
     </section>
   )
 }

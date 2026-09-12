@@ -7,7 +7,8 @@ import { SessionRepository } from '../src/cloud/repository'
 import { migrateDevice } from '../src/cloud/migration'
 import { recordId } from '../src/cloud/model'
 import type { Session } from '../src/types'
-import { exportJSON, parseImport } from '../src/dataio'
+import { closeSession, exportJSON, parseImport } from '../src/dataio'
+import { deviceCopies } from '../src/cloud/deviceRecovery'
 
 let env: RulesTestEnvironment
 let a: SessionRepository, b: SessionRepository, dbA: Firestore, dbB: Firestore
@@ -377,4 +378,46 @@ test('security rules isolate every collection and deny signed-out access', async
   assert.deepEqual(await new SessionRepository(bob, 'bob').read(), { version: 1, active: null, sessions: [] })
   await assertFails(setDoc(doc(dbA, 'unexpected/path'), { hello: 'world' }))
   await assertFails(setDoc(doc(dbA, 'users/alice/events/bad'), { event: 'malformed' }))
+})
+
+test('the old production rules reproduce the phone failure; updating rules and retrying recovers both sessions', async () => {
+  const currentRules = await readFile('firestore.rules', 'utf8')
+  // The rules observed in production before the September 12 repair.
+  const oldRules = currentRules.replace(", 'puffNumbers'", '')
+    .replace('request.resource.data.lastPuff >= 0', 'request.resource.data.lastPuff > 0')
+    .replace(/^.*&& \(!\('puffNumbers'.*\r?\n/m, '')
+  assert.notEqual(oldRules, currentRules)
+  const projectId = 'demo-puff-tracker-phone-recovery'
+  let oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: oldRules, host: '127.0.0.1', port: 8080 } })
+  const storage = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    get length() { return storage.size },
+    key: (i: number) => [...storage.keys()][i] ?? null,
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  } })
+  const sessions = ['phone-one', 'phone-two'].map(id => {
+    const s = session(id)
+    s.puffs[0].events.push(note(id + '-note'))
+    return closeSession(s)
+  })
+  const original = JSON.stringify({ version: 1, active: null, sessions })
+  storage.set('puff-tracker.v1', original)
+  try {
+    await oldEnv.clearFirestore()
+    const denied = new SessionRepository(oldEnv.authenticatedContext('alice').firestore() as unknown as Firestore, 'alice')
+    await assert.rejects(migrateDevice(denied, 'alice'), (e: { code?: string }) => e.code === 'permission-denied')
+    assert.equal(storage.get('puff-tracker.v1'), original)
+    assert.equal(deviceCopies('alice')[0].data?.sessions.length, 2)
+    assert.equal((await denied.read()).sessions.length, 0)
+    await oldEnv.cleanup()
+    oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: currentRules, host: '127.0.0.1', port: 8080 } })
+    const repaired = new SessionRepository(oldEnv.authenticatedContext('alice').firestore() as unknown as Firestore, 'alice')
+    await migrateDevice(repaired, 'alice')
+    await migrateDevice(repaired, 'alice')
+    assert.deepEqual((await repaired.read()).sessions, sessions)
+    assert.equal(storage.has('puff-tracker.v1'), false)
+    assert.equal(storage.get('puff-tracker.v1.backup.alice'), original)
+  } finally { await oldEnv.cleanup() }
 })

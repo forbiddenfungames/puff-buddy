@@ -7,6 +7,7 @@ import { syncError } from './firebase'
 import { db } from './database'
 import { emptyStore } from './model'
 import { migrateDevice } from './migration'
+import { deviceCopies } from './deviceRecovery'
 import { SessionRepository, type CloudSnapshot } from './repository'
 
 export function useCloudStore(userId: string) {
@@ -43,7 +44,7 @@ export function useCloudStore(userId: string) {
     working.current = true; setBusy(true)
     migrateDevice(repository, userId).then(message => {
       if (!cancelled && message) setNotice(message)
-    }).catch(e => { if (!cancelled) setError(syncError(e)) }).finally(() => {
+    }).catch(e => { if (!cancelled) setError('Your device history has not finished uploading. ' + syncError(e)) }).finally(() => {
       if (!cancelled) { working.current = false; setBusy(false) }
     })
     return () => { cancelled = true }
@@ -67,6 +68,15 @@ export function useCloudStore(userId: string) {
       if (mounted.current) setWrites(n => n - 1)
     })
   }, [])
+
+  const restoreDeviceCopy = async (key: string) => {
+    const result = await perform(async () => {
+      const saved = deviceCopies(userId).find(c => c.kind === 'backup' && c.key === key)
+      if (!saved?.data) throw new Error('This recovery copy could not be read. Download it to keep it for recovery.')
+      return repository.importData(saved.data, false)
+    })
+    if (result) setNotice(`Recovery checked: ${result.added} session${result.added === 1 ? '' : 's'} added. Existing sessions and intentional deletions were kept. Your device backup is still available.`)
+  }
 
   const actions = useMemo(() => {
     const active = () => current.current.active
@@ -120,7 +130,7 @@ export function useCloudStore(userId: string) {
   return {
     store: snapshot.store, actions, ready, busy, error, notice,
     pending: snapshot.pending || writes > 0, cached: snapshot.cached,
-    retry: () => setRetry(n => n + 1),
+    retry: () => setRetry(n => n + 1), restoreDeviceCopy,
   }
 }
 

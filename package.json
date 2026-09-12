@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:navigation": "tsx --test scripts/navigation.test.ts",
+    "check:rules": "node scripts/check-rules-release.mjs",
+    "test:recovery": "tsx --test scripts/recovery.test.tsx",
     "test:sync": "firebase emulators:exec --only firestore --project demo-puff-tracker \"tsx --test --test-timeout=30000 scripts/sync.test.ts\"",
     "strains": "python3 scripts/build-strains.py"
   },
