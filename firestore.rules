@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/sessions/{sessionId} {
+      allow read: if owner(userId);
+      allow create, update: if owner(userId)
+        && request.resource.data.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'deleted'])
+        && request.resource.data.id is string
+        && request.resource.data.date is string
+        && request.resource.data.strain is map
+        && request.resource.data.grams is number
+        && request.resource.data.startedAt is number
+        && (request.resource.data.endedAt == null || request.resource.data.endedAt is number)
+        && request.resource.data.lastPuff is int && request.resource.data.lastPuff >= 0
+        && (!('puffNumbers' in request.resource.data) || request.resource.data.puffNumbers is list)
+        && request.resource.data.deleted is bool;
+    }
+    match /users/{userId}/puffs/{puffId} {
+      allow read: if owner(userId);
+      allow create, update: if owner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'n', 'startedAt', 'endedAt'])
+        && request.resource.data.sessionId is string
+        && request.resource.data.n is int && request.resource.data.n > 0
+        && request.resource.data.startedAt is number
+        && (request.resource.data.endedAt == null || request.resource.data.endedAt is number);
+    }
+    match /users/{userId}/events/{eventId} {
+      allow read: if owner(userId);
+      allow create, update: if owner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'puff', 'event', 'deleted'])
+        && request.resource.data.sessionId is string
+        && request.resource.data.puff is int && request.resource.data.puff > 0
+        && request.resource.data.event is map
+        && request.resource.data.event.id is string
+        && request.resource.data.event.at is number
+        && request.resource.data.event.kind in ['mood', 'note']
+        && request.resource.data.deleted is bool;
+    }
+    match /users/{userId}/state/active {
+      allow read: if owner(userId);
+      allow create, update: if owner(userId)
+        && request.resource.data.keys().hasOnly(['sessionId'])
+        && (request.resource.data.sessionId == null || request.resource.data.sessionId is string);
+    }
+    // Collection queries for the active-session subscription.
+    match /users/{userId}/state/{stateId} {
+      allow read: if owner(userId);
+    }
+    // Other paths and physical deletes are denied. Tombstones prevent resurrection.
+  }
+}

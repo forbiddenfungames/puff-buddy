@@ -22,16 +22,27 @@ export function exportJSON(store: Store): string {
   )
 }
 
-function isSession(x: unknown): x is Session {
+export function isSession(x: unknown): x is Session {
   if (!x || typeof x !== 'object') return false
   const s = x as Partial<Session>
   return (
     typeof s.id === 'string' &&
-    typeof s.startedAt === 'number' &&
-    Array.isArray(s.puffs) &&
+    s.id.length > 0 && s.id.length <= 200 &&
+    typeof s.date === 'string' &&
+    typeof s.grams === 'number' && Number.isFinite(s.grams) && s.grams > 0 &&
+    typeof s.startedAt === 'number' && Number.isFinite(s.startedAt) &&
+    (s.endedAt === undefined || (typeof s.endedAt === 'number' && Number.isFinite(s.endedAt))) &&
+    Array.isArray(s.puffs) && (s.puffs.length > 0 || s.endedAt !== undefined) &&
+    (s.lastPuff === undefined || (Number.isSafeInteger(s.lastPuff) && s.lastPuff >= (s.puffs[s.puffs.length - 1]?.n ?? 0))) &&
+    s.puffs.every((p, index) => p && Number.isSafeInteger(p.n) && p.n > (index === 0 ? 0 : s.puffs![index - 1].n) && Number.isFinite(p.startedAt) &&
+      (p.endedAt === undefined || Number.isFinite(p.endedAt)) && Array.isArray(p.events) &&
+      p.events.every(e => e && typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 200 &&
+        Number.isFinite(e.at) && (e.kind === 'note' ? typeof e.text === 'string' :
+          e.kind === 'mood' && typeof e.emoji === 'string' && typeof e.label === 'string'))) &&
     !!s.strain &&
     typeof s.strain === 'object' &&
-    typeof s.strain.name === 'string'
+    typeof s.strain.name === 'string' &&
+    ['indica', 'sativa', 'hybrid', 'unknown'].includes(s.strain.type)
   )
 }
 
@@ -55,7 +66,9 @@ export function parseImport(text: string): ImportedData {
     }
   }
   if (!list) throw new Error('Expected a Puff Tracker JSON backup.')
-  return { sessions: list.filter(isSession), active: isSession(active) ? active : null }
+  if (!list.every(isSession) || (active !== null && !isSession(active)))
+    throw new Error('This backup contains an invalid session. Nothing was imported; keep the file for recovery.')
+  return { sessions: list, active: active as Session | null }
 }
 
 /** Marks an in-progress session as finished at the last moment it was touched. */

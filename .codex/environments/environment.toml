@@ -1,0 +1,10 @@
+version = 1
+name = "puff-tracker"
+
+[setup]
+script = "npm ci"
+
+[[actions]]
+name = "Run"
+icon = "run"
+command = "npm install && npm run dev -- --open"

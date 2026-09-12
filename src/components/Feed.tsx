@@ -1,4 +1,5 @@
 import type { PuffEvent } from '../types'
+import { moodToneClass } from '../moods'
 import { fmtClock, fmtOffset } from '../time'
 
 interface Row {
@@ -61,7 +62,7 @@ export function Feed({
             {showClock && <span className="feed-clock">{fmtClock(r.at)}</span>}
           </time>
           {r.kind === 'mood' ? (
-            <span className="feed-body">
+            <span className={`feed-body effect-tag ${moodToneClass(r.label ?? '')}`}>
               <span className="feed-emoji" aria-hidden="true">
                 {r.emoji}
               </span>

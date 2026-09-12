@@ -1,0 +1,71 @@
+import type { PuffEvent, Session, Store } from '../types'
+
+export interface SessionRecord extends Omit<Session, 'puffs' | 'endedAt'> {
+  endedAt: number | null
+  lastPuff: number
+  /** Retained puff identities after editing; lastPuff remains the allocation counter. */
+  puffNumbers?: number[]
+  deleted: boolean
+}
+
+export interface PuffRecord {
+  sessionId: string
+  n: number
+  startedAt: number
+  endedAt: number | null
+}
+
+export interface EventRecord {
+  sessionId: string
+  puff: number
+  event: PuffEvent
+  deleted: boolean
+}
+
+export interface ActiveRecord { sessionId: string | null }
+
+export const emptyStore = (): Store => ({ version: 1, active: null, sessions: [] })
+
+// Encode imported IDs too: Firestore document IDs cannot contain slashes.
+export const recordId = (...parts: (string | number)[]) => encodeURIComponent(JSON.stringify(parts))
+
+export function assembleStore(
+  sessions: SessionRecord[], puffs: PuffRecord[], events: EventRecord[], active: ActiveRecord,
+): Store {
+  const store = emptyStore()
+  const eventMap = new Map<string, PuffEvent[]>()
+  for (const e of events) {
+    if (e.deleted) continue
+    const key = recordId(e.sessionId, e.puff)
+    const list = eventMap.get(key) ?? []
+    list.push(e.event)
+    eventMap.set(key, list)
+  }
+  const puffMap = new Map<string, PuffRecord[]>()
+  for (const p of puffs) {
+    const list = puffMap.get(p.sessionId) ?? []
+    list.push(p)
+    puffMap.set(p.sessionId, list)
+  }
+  for (const s of sessions) {
+    if (s.deleted) continue
+    const retained = s.puffNumbers ? new Set(s.puffNumbers) : null
+    const rows = (puffMap.get(s.id) ?? []).filter(p => !retained || retained.has(p.n)).sort((a, b) => a.n - b.n)
+    // The separate listeners can briefly arrive out of order.
+    if (rows.length !== (retained?.size ?? s.lastPuff)) continue
+    const session: Session = {
+      id: s.id, date: s.date, strain: s.strain, grams: s.grams, startedAt: s.startedAt,
+      ...(s.lastPuff > (rows[rows.length - 1]?.n ?? 0) ? { lastPuff: s.lastPuff } : {}),
+      ...(s.endedAt === null ? {} : { endedAt: s.endedAt }),
+      puffs: rows.map(p => ({
+        n: p.n, startedAt: p.startedAt,
+        ...(p.endedAt === null ? {} : { endedAt: p.endedAt }),
+        events: (eventMap.get(recordId(s.id, p.n)) ?? []).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id)),
+      })),
+    }
+    if (s.id === active.sessionId && s.endedAt === null) store.active = session
+    else if (s.endedAt !== null) store.sessions.push(session)
+  }
+  store.sessions.sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
+  return store
+}

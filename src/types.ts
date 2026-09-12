@@ -28,7 +28,7 @@ export type PuffEvent =
   | { id: string; at: number; kind: 'note'; text: string }
 
 export interface Puff {
-  /** 1-based puff number within the session */
+  /** Stable 1-based puff number; deleting a puff leaves a gap. */
   n: number
   startedAt: number
   endedAt?: number
@@ -44,6 +44,8 @@ export interface Session {
   grams: number
   startedAt: number
   endedAt?: number
+  /** Highest allocated puff number, retained when the last puff is discarded. */
+  lastPuff?: number
   puffs: Puff[]
 }
 

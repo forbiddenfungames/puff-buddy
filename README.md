@@ -3,7 +3,8 @@
 A small web app for logging cannabis sessions one puff at a time: pick a date,
 a strain (from a bundled Leafly-derived list of 2,350 strains) and the total
 grams, then log how your head feels after every puff with mood taps and notes.
-Everything is timestamped and stored in your browser.
+Everything is timestamped. Use the app in this browser, or sign in with Google
+to sync your history and active session across devices.
 
 ## Run it
 
@@ -14,6 +15,34 @@ npm run dev
 
 Then open the printed URL (http://localhost:5173 by default). `npm run build`
 produces a static site in `dist/` you can host anywhere.
+
+## Google sign-in and device sync
+
+The app includes Puff Tracker's public Firebase configuration. To use a different
+project, follow [the Firebase setup guide](docs/firebase-setup.md). This uses Google
+sign-in and Cloud Firestore on the free Spark plan; no custom server is needed.
+
+Sign in with the same Google account on each device. The first sign-in uploads
+that device's existing history and keeps its active session running. If your
+account already has another active session, the device session is saved in
+History. A local recovery copy is retained after successful migration.
+
+There is one shared active session per account. Moods and notes update live and
+queue locally when offline, including across reloads in browsers supporting
+IndexedDB. Starting, ending, resuming, editing, discarding, deleting, importing, and
+moving to the next puff require a connection. These operations check the latest
+account state to prevent conflicting changes from two devices. Offline notes
+remain attached to the puff you saw, even if another device has moved on.
+
+Wait for **Synced** before switching devices. **Pending sync** means a change
+has not reached Firebase yet. Sign-out is disabled until pending changes finish.
+Account data is cached in this browser for offline use; use a trusted device.
+Signed-out use has separate device data. Deletions are soft deletes so stale
+imports cannot restore deleted sessions, puffs, or events.
+
+Run the sync and security tests with `npm run test:sync` (Java 21+ required).
+The tests use a local demo
+Firebase project and do not contact a production database.
 
 ## Publish on GitHub Pages
 
@@ -31,27 +60,46 @@ that value (or drop it) in the workflow.
 ## How it works
 
 1. **New session** — choose the date, search a strain, enter grams. The
-   **I got a puff** button appears once the form is complete; tapping it starts
+   **I got a puff** button becomes available once the form is complete; tapping it starts
    the session and puff 1.
 2. **Live** — the ember shows which puff you're on and a timer since it
    started. The glow is brightest right after a puff and cools over about
    fifteen minutes. Tap mood emojis as often as you like (counts show on each
    tile), and add notes about how your head is. Every tap and note lands in the
    live feed with its offset from the puff start. Tap × on a row to remove a
-   mistaken tap.
+   mistaken tap. Drag or swipe through the puff circles (or use the arrows) to
+   revisit earlier puffs, with a compact recap of their feelings, notes, and
+   completed duration. **Back to active puff** returns to logging without losing
+   an unfinished note. Keyboard users can use Left/Right and Home/End on a circle.
 3. **Another puff** closes the current puff and opens the next one: counter up,
    timer reset, moods and note cleared.
-4. **I am done!** ends the session and files it under **History**, where you
-   can review every puff's timeline, overall mood totals, resume a session you
-   ended by mistake, or delete it.
+4. **I am done!** asks for confirmation before ending the session and filing it
+   under **History**. After two hours from the first puff, it also asks whether
+   you forgot to end the session. Keep **Just now**, or choose **Earlier — adjust
+   end time** to enter the actual end date and local time. This updates the session
+   and final puff together; the end cannot be before a recorded puff, mood or note,
+   or in the future. Choose **Keep going** to return to the live session.
+5. **History** offers **Resume session** and **Edit session** on each saved
+   session. Resume reopens its last remaining puff; finish any active session
+   first. In Edit, mark individual puffs for deletion, undo a selection, then
+   **Save changes** or **Cancel**. Saving removes those puffs and their moods
+   and notes. Remaining puff numbers and timestamps stay unchanged. A session
+   with all puffs removed can still be resumed, which starts a new puff.
 
 If you reload mid-session, the live session is restored and the timers keep
 running from the original timestamps.
 
+Browser Back/Forward and Android's Back button follow your navigation between
+the session, History, and session details. Back closes an open finish/discard
+dialog or leaves Edit without saving its pending changes. Reloading keeps the
+current screen. At the first screen in your visit, Back leaves the app normally.
+Run navigation regression tests with `npm run test:navigation`.
+
 ## Data
 
-Sessions live in `localStorage` under the key `puff-tracker.v1`, so they stay in
-the browser you used. The **Your data** section at the bottom of History has:
+Device-only sessions live in `localStorage` under `puff-tracker.v1`. Signed-in
+sessions live in your account's Firestore records with a browser cache. The
+**Your data** section at the bottom of History has:
 
 - **Copy as text** and **Download Markdown**: a readable log with a heading
   per session and puff and one line per mood tap or note. Copy puts formatted

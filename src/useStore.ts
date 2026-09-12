@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { closeSession, type ImportedData } from './dataio'
+import { endTimeError, latestActivityAt } from './sessionTiming'
+import { discardSessionPuff, lastPuffNumber } from './sessionPuffs'
 import type { Puff, PuffEvent, Session, SessionStrain, Store } from './types'
 
 const KEY = 'puff-tracker.v1'
@@ -103,37 +105,58 @@ export function useStore() {
         const now = Date.now()
         setActive(a => {
           const ended = withLastPuff(a, p => ({ ...p, endedAt: now }))
-          return { ...ended, puffs: [...ended.puffs, { n: ended.puffs.length + 1, startedAt: now, events: [] }] }
+          const n = lastPuffNumber(a) + 1
+          return { ...ended, lastPuff: n, puffs: [...ended.puffs, { n, startedAt: now, events: [] }] }
         })
       },
 
       /** Ends the session and files it under history. Returns its id. */
-      finishSession(): string | null {
-        const id = ref.current.active?.id ?? null
+      finishSession(endedAt?: number): string | null {
+        const active = ref.current.active
+        if (!active) return null
         const now = Date.now()
+        const end = endedAt ?? now
+        const error = endTimeError(end, latestActivityAt(active), now)
+        if (error) throw new Error(error)
         setStore(s => {
-          if (!s.active) return s
-          const finished: Session = { ...withLastPuff(s.active, p => ({ ...p, endedAt: now })), endedAt: now }
+          if (!s.active || s.active.id !== active.id) return s
+          const finished: Session = { ...withLastPuff(s.active, p => ({ ...p, endedAt: end })), endedAt: end }
           return { ...s, active: null, sessions: [finished, ...s.sessions.filter(x => x.id !== finished.id)] }
         })
-        return id
+        return active.id
       },
 
       /** Undo for an accidental "I am done!": reopens the session and its last puff. */
       resumeSession(id: string) {
+        if (ref.current.active || !ref.current.sessions.some(s => s.id === id)) return false
         setStore(s => {
           if (s.active) return s
           const sess = s.sessions.find(x => x.id === id)
           if (!sess) return s
           const puffs = sess.puffs.slice()
           const last = puffs[puffs.length - 1]
-          puffs[puffs.length - 1] = { ...last, endedAt: undefined }
-          return { ...s, active: { ...sess, endedAt: undefined, puffs }, sessions: s.sessions.filter(x => x.id !== id) }
+          if (last) puffs[puffs.length - 1] = { ...last, endedAt: undefined }
+          else puffs.push({ n: lastPuffNumber(sess) + 1, startedAt: Date.now(), events: [] })
+          return { ...s, active: { ...sess, lastPuff: lastPuffNumber({ ...sess, puffs }), endedAt: undefined, puffs }, sessions: s.sessions.filter(x => x.id !== id) }
         })
+        return true
       },
 
-      discardSession() {
-        setStore(s => ({ ...s, active: null }))
+      removePuffs(id: string, numbers: number[]) {
+        if (!ref.current.sessions.some(s => s.id === id)) return false
+        const removed = new Set(numbers)
+        setStore(s => ({ ...s, sessions: s.sessions.map(session => session.id === id
+          ? { ...session, lastPuff: lastPuffNumber(session), puffs: session.puffs.filter(p => !removed.has(p.n)) }
+          : session) }))
+        return true
+      },
+
+      discardPuff(n: number) {
+        const active = ref.current.active
+        if (!active) return false
+        const updated = discardSessionPuff(active, n)
+        setStore(s => s.active === active ? { ...s, active: updated } : s)
+        return true
       },
 
       deleteSession(id: string) {
@@ -157,7 +180,7 @@ export function useStore() {
         const fresh = incoming.filter(x => !have.has(x.id))
         setStore(s => {
           const byId = new Map(s.sessions.map(x => [x.id, x]))
-          for (const x of incoming) if (!byId.has(x.id)) byId.set(x.id, x)
+          for (const x of incoming) if (!byId.has(x.id) && s.active?.id !== x.id) byId.set(x.id, x)
           const sessions = [...byId.values()].sort((a, b) => b.startedAt - a.startedAt)
           return { ...s, sessions }
         })

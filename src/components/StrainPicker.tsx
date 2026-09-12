@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { findExact, loadStrains, searchStrains } from '../strains'
+import { moodToneClass } from '../moods'
 import { TYPE_LABEL, type SessionStrain, type Strain } from '../types'
 
 
@@ -94,7 +95,7 @@ export function StrainPicker({
         {full && full.e.length > 0 && (
           <div className="chips">
             {full.e.map(e => (
-              <span key={e} className="chip">
+              <span key={e} className={`chip effect-tag ${moodToneClass(e)}`}>
                 {e}
               </span>
             ))}

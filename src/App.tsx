@@ -1,55 +1,107 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { LiveScreen } from './screens/LiveScreen'
 import { SessionDetail } from './screens/SessionDetail'
 import { SetupScreen } from './screens/SetupScreen'
 import { useStore } from './useStore'
+import { useAuth, type AuthState } from './cloud/useAuth'
+import type { useCloudStore } from './cloud/useCloudStore'
+import { SyncBar } from './components/SyncBar'
+import { LeafMark } from './components/Botanical'
+import type { Store } from './types'
+import { useNavigation } from './useNavigation'
 
-type View = { name: 'session' } | { name: 'history' } | { name: 'detail'; id: string; justFinished?: boolean }
+const AccountTracker = lazy(() => import('./cloud/AccountTracker'))
 
 export default function App() {
+  const auth = useAuth()
+  if (auth.loading) return <div className="app"><p className="sync-copy" role="status">Loading your account…</p></div>
+  return auth.user ? <Suspense fallback={<div className="app"><p role="status">Loading your sessions…</p></div>}><AccountTracker key={auth.user.uid} auth={auth} /></Suspense> : <DeviceTracker auth={auth} />
+}
+
+function DeviceTracker({ auth }: { auth: AuthState }) {
   const { store, actions } = useStore()
-  const [view, setView] = useState<View>({ name: 'session' })
+  return <Tracker store={store} actions={actions} sync={<SyncBar auth={auth} />} busy={auth.busy} />
+}
+
+export function Tracker({ store, actions, sync, busy, synced = false }: {
+  store: Store
+  actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
+  sync: ReactNode
+  busy: boolean
+  synced?: boolean
+}) {
+  const { view, navigate: setView, back } = useNavigation()
   const live = store.active
+  useEffect(() => {
+    if (busy) return
+    if (view.name === 'detail' && !store.sessions.some(s => s.id === view.id)) {
+      setView({ name: live?.id === view.id ? 'session' : 'history' }, true)
+    } else if (view.name === 'session' && view.dialog) {
+      const dialog = view.dialog
+      if (dialog.id !== live?.id || (dialog.name === 'discard' && (!live || live.puffs.length < 2 || !live.puffs.some(p => p.n === dialog.puff)))) {
+        setView({ name: 'session' }, true)
+      }
+    }
+  }, [view, store.sessions, live, busy, setView])
+  const resume = async (id: string) => {
+    const resumed = await actions.resumeSession(id)
+    if (resumed) setView({ name: 'session' })
+    return resumed
+  }
+  const history = () => <HistoryScreen store={store} synced={synced}
+    onOpenActive={() => setView({ name: 'session' })}
+    onOpen={id => setView({ name: 'detail', id })}
+    onEdit={id => {
+      setView({ name: 'detail', id })
+      setView({ name: 'detail', id, editing: true })
+    }}
+    onResume={resume} onDelete={actions.deleteSession} onImport={actions.importData} />
 
   let content: JSX.Element
   if (view.name === 'detail') {
     const session = store.sessions.find(s => s.id === view.id)
     content = session ? (
       <SessionDetail
+        key={session.id}
         session={session}
         justFinished={view.justFinished}
-        onBack={() => setView({ name: 'history' })}
+        editing={view.editing ?? false}
+        onEdit={() => setView({ ...view, editing: true })}
+        onCloseEdit={() => back({ name: 'detail', id: session.id, justFinished: view.justFinished })}
+        canResume={!live}
+        onSave={numbers => actions.removePuffs(session.id, numbers)}
+        onBack={() => back({ name: 'history' })}
         onDelete={() => {
           actions.deleteSession(session.id)
-          setView({ name: 'history' })
+          back({ name: 'history' })
         }}
-        onResume={() => {
-          actions.resumeSession(session.id)
-          setView({ name: 'session' })
-        }}
+        onResume={() => resume(session.id)}
         onNew={() => setView({ name: 'session' })}
       />
     ) : (
-      <HistoryScreen store={store} onOpen={id => setView({ name: 'detail', id })} onImport={actions.importData} />
+      history()
     )
   } else if (view.name === 'history') {
-    content = (
-      <HistoryScreen store={store} onOpen={id => setView({ name: 'detail', id })} onImport={actions.importData} />
-    )
+    content = history()
   } else if (live) {
     content = (
       <LiveScreen
+        key={live.id}
         session={live}
+        dialog={view.dialog}
+        onOpenDialog={dialog => setView({ name: 'session', dialog })}
+        onCloseDialog={() => back({ name: 'session' })}
         onMood={actions.addMood}
         onNote={actions.addNote}
         onRemove={actions.removeEvent}
         onAnother={actions.anotherPuff}
-        onDone={() => {
-          const id = actions.finishSession()
-          if (id) setView({ name: 'detail', id, justFinished: true })
+        onDone={async endedAt => {
+          const id = await actions.finishSession(endedAt)
+          if (id) setView({ name: 'detail', id, justFinished: true }, true)
+          return !!id
         }}
-        onDiscard={actions.discardSession}
+        onDiscardPuff={actions.discardPuff}
       />
     )
   } else {
@@ -61,21 +113,24 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          Puff Tracker
+        <button type="button" className="brand" onClick={() => setView({ name: 'session' })} aria-label={`Puff Tracker — ${live ? 'Live session' : 'New session'}`}>
+          <span className="brand-mark"><LeafMark /></span>
+          <span className="brand-name">puff<span className="brand-sub">tracker</span></span>
           {live && <span className="brand-live" title="Session in progress" />}
-        </div>
+        </button>
         <nav className="tabs" aria-label="Sections">
           <button
             type="button"
             className={'tab' + (view.name === 'session' ? ' is-on' : '')}
+            aria-current={view.name === 'session' ? 'page' : undefined}
             onClick={() => setView({ name: 'session' })}
           >
-            {live ? 'Live' : 'New session'}
+            <span className="tab-icon" aria-hidden="true">{live ? '●' : '+'}</span> {live ? 'Live' : 'New session'}
           </button>
           <button
             type="button"
             className={'tab' + (view.name === 'history' || view.name === 'detail' ? ' is-on' : '')}
+            aria-current={view.name === 'history' || view.name === 'detail' ? 'page' : undefined}
             onClick={() => setView({ name: 'history' })}
           >
             History
@@ -83,7 +138,16 @@ export default function App() {
           </button>
         </nav>
       </header>
-      <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>{content}</main>
+      {sync}
+      <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
+        <fieldset className="tracker-fields" disabled={busy} aria-busy={busy}>{content}</fieldset>
+      </main>
+      <footer className="app-footer">
+        <span className="app-footer-tagline"><LeafMark /> Your strain. Your pace. Your space.</span>
+        <span className="app-footer-build">
+          v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
+        </span>
+      </footer>
     </div>
   )
 }
