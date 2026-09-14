@@ -122,8 +122,8 @@ export function sessionsToCSV(sessions: Session[]): string {
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt)
   for (const s of ordered) {
     const base = [s.id, s.date, s.strain.name, s.strain.type, s.grams, fmtLocal(s.startedAt), s.endedAt ? fmtLocal(s.endedAt) : '']
-    for (const p of s.puffs) {
-      const puffBase = [...base, p.n, fmtLocal(p.startedAt), p.endedAt ? fmtLocal(p.endedAt) : '']
+    for (const [index, p] of s.puffs.entries()) {
+      const puffBase = [...base, index + 1, fmtLocal(p.startedAt), p.endedAt ? fmtLocal(p.endedAt) : '']
       if (p.events.length === 0) {
         rows.push([...puffBase, fmtLocal(p.startedAt), 0, 'puff', '', '', ''].map(cell).join(','))
         continue

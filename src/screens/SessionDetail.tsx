@@ -4,7 +4,7 @@ import { copyRich, sessionBlocks, toHTML, toMarkdown } from '../readable'
 import { Tally } from '../components/Tally'
 import { noteCount, sessionMoods } from '../stats'
 import { moodToneClass } from '../moods'
-import { fmtClock, fmtDate, fmtWords } from '../time'
+import { fmtClock, fmtDate, fmtMinutes } from '../time'
 import { TYPE_LABEL, type Session } from '../types'
 
 
@@ -89,7 +89,7 @@ export function SessionDetail({
       {justFinished && !editing && (
         <div className="banner" role="status">
           <span>
-            <strong>Session saved.</strong> {puffs} {puffs === 1 ? 'puff' : 'puffs'} over {fmtWords(duration)}
+            <strong>Session saved.</strong> {puffs} {puffs === 1 ? 'puff' : 'puffs'} over {fmtMinutes(duration)}
             {notes > 0 ? `, ${notes} ${notes === 1 ? 'note' : 'notes'}` : ''}.
           </span>
           <button type="button" className="link" disabled={!canResume || working} onClick={() => void resume()}>
@@ -115,7 +115,7 @@ export function SessionDetail({
         <span className="sep">·</span>
         <span>{session.grams} g</span>
         <span className="sep">·</span>
-        <span>lasted {fmtWords(duration)}</span>
+        <span>lasted {fmtMinutes(duration)}</span>
       </div>
       <div className="detail-row">
         <div className="live-tally">
@@ -166,24 +166,24 @@ export function SessionDetail({
         </section>
       )}
 
-      {session.puffs.map(p => (
+      {session.puffs.slice().reverse().map((p, index) => (
         <section className={'block puff-block' + (editing && removed.includes(p.n) ? ' is-removed' : '')} key={p.n}>
           <div className="puff-block-header">
             <h2 className="block-title">
-              Puff {p.n}
+              Puff {session.puffs.length - index}
               <span className="block-meta mono">
                 {fmtClock(p.startedAt)}
-                {p.endedAt ? ` · ${fmtWords(p.endedAt - p.startedAt)}` : ''}
+                {p.endedAt ? ` · ${fmtMinutes(p.endedAt - p.startedAt)}` : ''}
               </span>
             </h2>
             {editing && <button type="button" className={'btn btn-sm ' + (removed.includes(p.n) ? 'btn-ghost' : 'btn-danger')}
-              disabled={working} aria-label={`${removed.includes(p.n) ? 'Undo deletion of' : 'Delete'} puff ${p.n}`}
+              disabled={working} aria-label={`${removed.includes(p.n) ? 'Undo deletion of' : 'Delete'} puff ${session.puffs.length - index}`}
               onClick={() => setRemoved(ns => ns.includes(p.n) ? ns.filter(n => n !== p.n) : [...ns, p.n])}>
               {removed.includes(p.n) ? 'Undo deletion' : 'Delete puff'}
             </button>}
           </div>
-          {editing && removed.includes(p.n) ? <p className="data-copy">Puff {p.n} will be deleted when you save.</p> :
-            <Feed events={p.events} since={p.startedAt} order="oldest" showClock emptyText="Nothing logged for this puff." />}
+          {editing && removed.includes(p.n) ? <p className="data-copy">Puff {session.puffs.length - index} will be deleted when you save.</p> :
+            <Feed events={p.events} since={p.startedAt} order="newest" showClock emptyText="Nothing logged for this puff." />}
         </section>
       ))}
       {session.puffs.length === 0 && <p className="feed-empty">No puffs in this session. Resume to start a new puff.</p>}

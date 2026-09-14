@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { LiveScreen } from './screens/LiveScreen'
 import { SessionDetail } from './screens/SessionDetail'
@@ -24,9 +25,10 @@ function DeviceTracker({ auth }: { auth: AuthState }) {
   return <Tracker store={store} actions={actions} sync={<SyncBar auth={auth} />} busy={auth.busy} />
 }
 
-export function Tracker({ store, actions, sync, busy, synced = false }: {
+export function Tracker({ store, actions, sync, busy, synced = false, recovery }: {
   store: Store
   actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
+  recovery?: ReactNode
   sync: ReactNode
   busy: boolean
   synced?: boolean
@@ -49,14 +51,14 @@ export function Tracker({ store, actions, sync, busy, synced = false }: {
     if (resumed) setView({ name: 'session' })
     return resumed
   }
-  const history = () => <HistoryScreen store={store} synced={synced}
+  const history = () => <HistoryScreen store={store}
     onOpenActive={() => setView({ name: 'session' })}
     onOpen={id => setView({ name: 'detail', id })}
     onEdit={id => {
       setView({ name: 'detail', id })
       setView({ name: 'detail', id, editing: true })
     }}
-    onResume={resume} onDelete={actions.deleteSession} onImport={actions.importData} />
+    onResume={resume} onDelete={actions.deleteSession} />
 
   let content: JSX.Element
   if (view.name === 'detail') {
@@ -82,6 +84,8 @@ export function Tracker({ store, actions, sync, busy, synced = false }: {
     ) : (
       history()
     )
+  } else if (view.name === 'settings') {
+    content = <SettingsScreen store={store} onImport={actions.importData} synced={synced} recovery={recovery} busy={busy} />
   } else if (view.name === 'history') {
     content = history()
   } else if (live) {
@@ -136,11 +140,17 @@ export function Tracker({ store, actions, sync, busy, synced = false }: {
             History
             {store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
           </button>
+          <button
+            type="button"
+            className={'tab' + (view.name === 'settings' ? ' is-on' : '')}
+            aria-current={view.name === 'settings' ? 'page' : undefined}
+            onClick={() => setView({ name: 'settings' })}
+          >Settings</button>
         </nav>
       </header>
       {sync}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
-        <fieldset className="tracker-fields" disabled={busy} aria-busy={busy}>{content}</fieldset>
+        <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings'} aria-busy={busy}>{content}</fieldset>
       </main>
       <footer className="app-footer">
         <span className="app-footer-tagline"><LeafMark /> Your strain. Your pace. Your space.</span>

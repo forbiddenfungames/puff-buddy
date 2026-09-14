@@ -6,7 +6,7 @@ import { Feed } from '../components/Feed'
 import { MoodGrid } from '../components/MoodGrid'
 import { Tally } from '../components/Tally'
 import { moodCounts } from '../stats'
-import { fmtDate, fmtTimer, fmtWords } from '../time'
+import { fmtClock, fmtDate, fmtTimer, fmtWords } from '../time'
 import { endTimeError, firstPuffAt, isLongSession, latestActivityAt, localDateTime } from '../sessionTiming'
 import type { Session } from '../types'
 import type { LiveDialog } from '../navigation'
@@ -47,6 +47,7 @@ export function LiveScreen({
   const [finishError, setFinishError] = useState('')
   const [adjustEnd, setAdjustEnd] = useState(false)
   const [endTime, setEndTime] = useState('')
+  const [endDate, setEndDate] = useState('')
   const doneDialog = useRef<HTMLDialogElement>(null)
   const endTimeInput = useRef<HTMLInputElement>(null)
   const longSession = isLongSession(session, now)
@@ -57,8 +58,10 @@ export function LiveScreen({
     setNow(Date.now())
     setFinishError('')
     setAdjustEnd(false)
-    // Round up so a sub-second event cannot fall after the suggested end.
-    setEndTime(localDateTime(Math.ceil(earliestEnd / 1000) * 1000))
+    // Display minutes; confirmation preserves activity within the selected minute.
+    const [date, time] = localDateTime(earliestEnd).split('T')
+    setEndDate(date)
+    setEndTime(time.slice(0, 5))
   }, [confirmDone, earliestEnd])
 
   useEffect(() => {
@@ -72,7 +75,10 @@ export function LiveScreen({
 
   const finish = async () => {
     if (finishing) return
-    const endedAt = adjustEnd ? new Date(endTime).getTime() : undefined
+    const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)
+    const selectedEnd = adjustEnd ? (endDate && validTime ? new Date(`${endDate}T${endTime}`).getTime() : NaN) : undefined
+    const endedAt = selectedEnd !== undefined && Math.floor(selectedEnd / 60_000) === Math.floor(earliestEnd / 60_000)
+      ? Math.max(selectedEnd, earliestEnd) : selectedEnd
     const validation = endedAt === undefined ? '' : endTimeError(endedAt, earliestEnd, Date.now())
     if (validation) {
       setFinishError(validation)
@@ -149,6 +155,8 @@ export function LiveScreen({
           <span className="sep">·</span>
           <span>{fmtDate(session.date)}</span>
           <span className="sep">·</span>
+          <span>started <time className="mono" dateTime={new Date(session.startedAt).toISOString()}>{fmtClock(session.startedAt)}</time></span>
+          <span className="sep">·</span>
           <span>
             session <span className="mono">{fmtTimer(now - session.startedAt)}</span>
           </span>
@@ -209,7 +217,7 @@ export function LiveScreen({
             />
           </section>
 
-        </>) : <PuffSummary key={selected.n} puff={selected} />}
+        </>) : <PuffSummary key={selected.n} puff={selected} number={session.puffs.indexOf(selected) + 1} />}
       </div>
 
       <footer className="live-foot">
@@ -237,10 +245,10 @@ export function LiveScreen({
       </div>
       <dialog ref={discardDialog} className="confirm-dialog" aria-labelledby="discard-puff-title" aria-describedby="discard-puff-copy"
         onCancel={e => { e.preventDefault(); if (!discarding) onCloseDialog() }}>
-        <h2 id="discard-puff-title">Discard puff {confirmDiscard}?</h2>
+        <h2 id="discard-puff-title">Discard puff {session.puffs.findIndex(p => p.n === confirmDiscard) + 1}?</h2>
         <p id="discard-puff-copy">This puff and all its moods and notes will be permanently removed.
           {confirmDiscard === puff.n && puffCount > 1
-            ? ` You’ll continue from puff ${session.puffs[puffCount - 2].n}.`
+            ? ` You’ll continue from puff ${puffCount - 1}.`
             : ' Your current puff will keep running.'}</p>
         <div className="data-actions">
           <button type="button" className="btn btn-ghost" autoFocus disabled={discarding} onClick={onCloseDialog}>Keep puff</button>
@@ -265,9 +273,14 @@ export function LiveScreen({
             Earlier — adjust end time
           </label>
           {adjustEnd && <div className="finish-time-field">
-            <label className="field-label" htmlFor="session-end-time">End date and time</label>
-            <input ref={endTimeInput} id="session-end-time" className="input input-mono" type="datetime-local" step="1"
-              min={localDateTime(Math.ceil(earliestEnd / 1000) * 1000)} max={localDateTime(now)} value={endTime}
+            <label className="field-label" htmlFor="session-end-date">End date</label>
+            <input id="session-end-date" className="input input-mono" type="date"
+              value={endDate}
+              onChange={e => { setEndDate(e.target.value); setFinishError('') }}
+              aria-describedby="finish-time-help" aria-invalid={!!finishError} />
+            <label className="field-label" htmlFor="session-end-time">End time (24-hour)</label>
+            <input ref={endTimeInput} id="session-end-time" className="input input-mono" type="text" placeholder="HH:mm" maxLength={5}
+              value={endTime}
               onChange={e => { setEndTime(e.target.value); setFinishError('') }}
               aria-describedby="finish-time-help" aria-invalid={!!finishError} />
             <p id="finish-time-help">Your local time. Starts at your last recorded activity; choose the time you actually finished.</p>

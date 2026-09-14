@@ -46,3 +46,10 @@ export function fmtDate(iso: string, opts?: { year?: boolean }): string {
   if (opts?.year) o.year = 'numeric'
   return new Date(y, m - 1, d).toLocaleDateString(undefined, o)
 }
+
+/** History durations at minute precision. */
+export function fmtMinutes(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000)
+  if (minutes === 0) return '<1m'
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${pad2(minutes % 60)}m`
+}

@@ -39,11 +39,11 @@ export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
   if (moods.length > 0) {
     blocks.push({ t: 'para', text: 'Overall: ' + moods.map(m => `${m.emoji} ${m.label} ×${m.count}`).join(', ') })
   }
-  for (const p of s.puffs) {
+  for (const [index, p] of s.puffs.entries()) {
     blocks.push({
       t: 'heading',
       level: sub,
-      text: `Puff ${p.n} · ${fmtClock(p.startedAt)}${p.endedAt ? ` (${fmtWords(p.endedAt - p.startedAt)})` : ''}`,
+      text: `Puff ${index + 1} · ${fmtClock(p.startedAt)}${p.endedAt ? ` (${fmtWords(p.endedAt - p.startedAt)})` : ''}`,
     })
     const rows = groupEvents(p.events)
     if (rows.length === 0) {
@@ -55,7 +55,7 @@ export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
       items: rows.map(r => {
         const at = fmtOffset(r.at - p.startedAt)
         return r.kind === 'mood'
-          ? `${at} ${r.emoji} ${r.label}${r.count > 1 ? ` ×${r.count}` : ''}`
+          ? `${at} ${r.moods.map(m => `${m.emoji} ${m.label}${m.count > 1 ? ` ×${m.count}` : ''}`).join(' · ')}`
           : `${at} 📝 ${oneLine(r.text ?? '')}`
       }),
     })

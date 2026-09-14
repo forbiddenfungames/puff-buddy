@@ -28,7 +28,7 @@ export type PuffEvent =
   | { id: string; at: number; kind: 'note'; text: string }
 
 export interface Puff {
-  /** Stable 1-based puff number; deleting a puff leaves a gap. */
+  /** Stable storage identity. Display the position in session.puffs + 1 as the puff number. */
   n: number
   startedAt: number
   endedAt?: number

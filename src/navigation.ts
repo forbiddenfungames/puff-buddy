@@ -2,6 +2,7 @@ export type LiveDialog = { name: 'finish'; id: string } | { name: 'discard'; id:
 export type View =
   | { name: 'session'; dialog?: LiveDialog }
   | { name: 'history' }
+  | { name: 'settings' }
   | { name: 'detail'; id: string; justFinished?: boolean; editing?: boolean }
 
 type Browser = Pick<Window, 'location' | 'history'>
@@ -9,6 +10,7 @@ type Entry = { path: string; parents: string[]; justFinished?: boolean }
 
 // Hash routes also work on static hosts such as GitHub Pages, including reloads.
 export function viewPath(view: View): string {
+  if (view.name === 'settings') return '#/settings'
   if (view.name === 'history') return '#/history'
   if (view.name === 'detail') return `#/history/${encodeURIComponent(view.id)}${view.editing ? '/edit' : ''}`
   const dialog = view.dialog
@@ -20,6 +22,7 @@ export function viewPath(view: View): string {
 export function parseView(hash: string): View {
   try {
     const parts = hash.replace(/^#\//, '').split('/').map(decodeURIComponent)
+    if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings' }
     if (parts[0] === 'history') {
       if (parts.length === 1) return { name: 'history' }
       if (parts[1] && (parts.length === 2 || (parts.length === 3 && parts[2] === 'edit'))) {

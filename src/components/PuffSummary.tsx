@@ -3,7 +3,7 @@ import { moodToneClass } from '../moods'
 import { fmtClock, fmtOffset, fmtWords } from '../time'
 import type { Puff } from '../types'
 
-export function PuffSummary({ puff }: { puff: Puff }) {
+export function PuffSummary({ puff, number }: { puff: Puff; number: number }) {
   const counts = moodCounts(puff.events)
   const moods = [...new Map(puff.events.filter(e => e.kind === 'mood').map(e => [e.emoji, e])).values()]
   const notes = puff.events.filter(e => e.kind === 'note')
@@ -13,7 +13,7 @@ export function PuffSummary({ puff }: { puff: Puff }) {
       <header className="puff-summary-head">
         <div>
           <span className="eyebrow">A little look back</span>
-          <h2 id="puff-summary-title">Puff {puff.n} recap</h2>
+          <h2 id="puff-summary-title">Puff {number} recap</h2>
         </div>
         <span className="puff-completed">Completed</span>
       </header>
@@ -31,7 +31,7 @@ export function PuffSummary({ puff }: { puff: Puff }) {
       </div>
       <div className="puff-summary-notes">
         <h3 className="block-title">Notes <span className="block-sub">{notes.length}</span></h3>
-        {notes.length ? <ol className="puff-note-list" tabIndex={0} aria-label={`Notes for puff ${puff.n}`}>
+        {notes.length ? <ol className="puff-note-list" tabIndex={0} aria-label={`Notes for puff ${number}`}>
           {notes.map(note => <li key={note.id}>
             <time className="mono" dateTime={new Date(note.at).toISOString()} title={fmtClock(note.at)}>{fmtOffset(note.at - puff.startedAt)}</time>
             <p>{note.text}</p>

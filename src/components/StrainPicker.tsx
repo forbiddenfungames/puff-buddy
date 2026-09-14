@@ -15,7 +15,9 @@ export function StrainPicker({
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(0)
+  const [visibleCount, setVisibleCount] = useState(8)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
     let alive = true
@@ -27,13 +29,19 @@ export function StrainPicker({
     }
   }, [])
 
-  const results = useMemo(() => (all ? searchStrains(all, q) : []), [all, q])
+  const matches = useMemo(() => (all ? (q.trim() ? searchStrains(all, q, all.length) : all) : []), [all, q])
+  const results = matches.slice(0, visibleCount)
+  const hasMore = results.length < matches.length
   const exact = useMemo(() => (all && q.trim() ? findExact(all, q) : undefined), [all, q])
   const trimmed = q.trim()
   const showCustom = trimmed.length > 1 && !exact
   const total = results.length + (showCustom ? 1 : 0)
 
-  useEffect(() => setCursor(0), [q])
+  useEffect(() => {
+    setCursor(0)
+    setVisibleCount(8)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [q])
 
   const pick = (s: Strain) => {
     onChange({ name: s.n, type: s.t })
@@ -107,7 +115,7 @@ export function StrainPicker({
     )
   }
 
-  const listOpen = open && trimmed.length > 0
+  const listOpen = open
 
   return (
     <div className="picker">
@@ -122,6 +130,7 @@ export function StrainPicker({
           setOpen(true)
         }}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={onKey}
         autoComplete="off"
@@ -133,7 +142,26 @@ export function StrainPicker({
         aria-label="Strain"
       />
       {listOpen && (
-        <ul className="picker-results" id="strain-results" role="listbox">
+        <ul
+          ref={listRef}
+          className="picker-results"
+          id="strain-results"
+          role="listbox"
+          onMouseDown={e => e.preventDefault()}
+          onScroll={e => {
+            const list = e.currentTarget
+            if (hasMore && list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
+              setVisibleCount(count => Math.min(count + 8, matches.length))
+            }
+          }}
+        >
+          {all && matches.length > 0 && (
+            <li className="picker-empty" role="presentation">
+              Showing {results.length} of {matches.length.toLocaleString()} strains.
+              {hasMore ? ' Scroll for more.' : ''}
+              {!trimmed ? ' Type to search.' : ''}
+            </li>
+          )}
           {results.map((s, i) => (
             <li
               key={s.n}
@@ -167,7 +195,7 @@ export function StrainPicker({
               <span className="picker-meta">not in list</span>
             </li>
           )}
-          {total === 0 && <li className="picker-empty">Keep typing…</li>}
+          {total === 0 && <li className="picker-empty">{all ? 'Keep typing…' : 'Loading strains…'}</li>}
         </ul>
       )}
     </div>

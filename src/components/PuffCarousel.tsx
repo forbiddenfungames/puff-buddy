@@ -184,20 +184,20 @@ export function PuffCarousel({ puffs, selectedN, now, onSelect }: {
           }}
           onDragStart={e => e.preventDefault()}
         >
-          {puffs.map(p => (
+          {puffs.map((p, index) => (
             <button
               type="button"
               key={p.n}
               ref={el => { if (el) items.current.set(p.n, el); else items.current.delete(p.n) }}
               className={'puff-orb' + (p.n === selectedN ? ' is-selected' : '') + (p.n === active.n ? ' is-active' : '')}
-              aria-label={`Puff ${p.n}, ${p.n === active.n ? 'active' : 'completed'}`}
+              aria-label={`Puff ${index + 1}, ${p.n === active.n ? 'active' : 'completed'}`}
               aria-pressed={p.n === selectedN}
               aria-controls="puff-detail"
               tabIndex={p.n === selectedN ? 0 : -1}
               onClick={() => select(p.n)}
             >
               <span className="puff-orb-art" aria-hidden="true">
-                <Ember n={p.n} startedAt={p.startedAt} endedAt={p.endedAt} now={now} />
+                <Ember n={index + 1} startedAt={p.startedAt} endedAt={p.endedAt} now={now} />
               </span>
               <span className="puff-orb-status">{p.n === active.n ? <><span className="live-dot" /> Active</> : 'Completed'}</span>
             </button>
@@ -214,7 +214,7 @@ export function PuffCarousel({ puffs, selectedN, now, onSelect }: {
       </div>
       {puffs.length > 1 && (
         <div className="puff-navigation">
-          <p className="puff-position" role="status">Puff {selectedN} <span className="sep">·</span> {puffs.length} puffs in session <span className="sep">·</span> {selectedN === active.n ? 'Live now' : 'Looking back'}</p>
+          <p className="puff-position" role="status">Puff {selectedIndex + 1} <span className="sep">·</span> {puffs.length} puffs in session <span className="sep">·</span> {selectedN === active.n ? 'Live now' : 'Looking back'}</p>
           {selectedN === active.n ? (
             <p className="puff-swipe-hint">Drag or swipe to revisit a puff</p>
           ) : (
