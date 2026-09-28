@@ -9,6 +9,8 @@ import { recordId } from '../src/cloud/model'
 import type { Session } from '../src/types'
 import { closeSession, exportJSON, parseImport } from '../src/dataio'
 import { deviceCopies } from '../src/cloud/deviceRecovery'
+import { OptimisticQueue } from '../src/cloud/optimisticQueue'
+import { optimisticActions } from '../src/cloud/optimisticActions'
 
 let env: RulesTestEnvironment
 let a: SessionRepository, b: SessionRepository, dbA: Firestore, dbB: Firestore
@@ -31,6 +33,33 @@ beforeEach(async () => {
   a = new SessionRepository(dbA, 'alice'); b = new SessionRepository(dbB, 'alice')
 })
 after(async () => { await env?.cleanup() })
+
+test('optimistic puff, note and finish queue drains through real Firestore snapshots', async () => {
+  await a.start(session())
+  const initial = await a.read()
+  let done = () => {}, fail = (_error: unknown) => {}
+  const drained = new Promise<void>((resolve, reject) => { done = resolve; fail = reject })
+  let submitted = false
+  const queue = new OptimisticQueue(initial, (_store, pending) => {
+    if (submitted && !pending) done()
+  }, fail)
+  const stop = a.subscribe(snapshot => queue.receive(snapshot.store), fail)
+  try {
+    const actions = optimisticActions(a, queue, () => true)
+    actions.anotherPuff()
+    actions.anotherPuff()
+    actions.addNote('On the third puff')
+    actions.finishSession()
+    submitted = true
+    assert.equal(queue.store.active, null)
+    assert.equal(queue.store.sessions[0].puffs.length, 3)
+    await drained
+    const synced = await b.read()
+    assert.equal(synced.active, null)
+    assert.equal(synced.sessions[0].puffs.length, 3)
+    assert.equal(synced.sessions[0].puffs[2].events[0].kind, 'note')
+  } finally { stop() }
+})
 
 test('two devices retain simultaneous moods and notes, including live updates', async () => {
   await a.start(session())

@@ -1,28 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImportedData } from '../dataio'
-import type { PuffEvent, Session } from '../types'
-import { uid, type StartInput } from '../useStore'
-import { endTimeError, latestActivityAt } from '../sessionTiming'
 import { syncError } from './firebase'
 import { db } from './database'
 import { emptyStore } from './model'
 import { migrateDevice } from './migration'
 import { deviceCopies } from './deviceRecovery'
 import { SessionRepository, type CloudSnapshot } from './repository'
+import { OptimisticQueue } from './optimisticQueue'
+import { optimisticActions } from './optimisticActions'
 
 export function useCloudStore(userId: string) {
   const repository = useMemo(() => new SessionRepository(db!, userId), [userId])
   const [snapshot, setSnapshot] = useState<CloudSnapshot>({ store: emptyStore(), pending: false, cached: true })
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [writes, setWrites] = useState(0)
+  const [pending, setPending] = useState(false)
+  const [store, setStore] = useState(emptyStore)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [retry, setRetry] = useState(0)
   const mounted = useRef(true)
   const working = useRef(false)
-  const current = useRef(snapshot.store)
-  current.current = snapshot.store
+  const mutations = useMemo(() => new OptimisticQueue(emptyStore(), (next, saving) => {
+    if (mounted.current) { setStore(next); setPending(saving) }
+  }, e => {
+    if (mounted.current) setError('Changes could not be saved. Unsaved actions were rolled back; please try again. ' + syncError(e))
+  }), [repository])
 
   useEffect(() => {
     mounted.current = true
@@ -30,14 +33,25 @@ export function useCloudStore(userId: string) {
   }, [])
 
   useEffect(() => {
+    if (!pending) return
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!mutations.pending) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [mutations, pending])
+
+  useEffect(() => {
     let cancelled = false
     setError(''); setReady(false)
     const stop = repository.subscribe(next => {
       if (cancelled) return
-      setSnapshot(next); setReady(true)
+      setSnapshot(next); mutations.receive(next.store); setReady(true)
     }, e => { if (!cancelled) { setError(syncError(e)); setReady(false) } })
     return () => { cancelled = true; stop() }
-  }, [repository, retry])
+  }, [repository, mutations, retry])
 
   useEffect(() => {
     let cancelled = false
@@ -52,6 +66,7 @@ export function useCloudStore(userId: string) {
 
   const perform = useCallback(async <T,>(operation: () => Promise<T>): Promise<T | undefined> => {
     if (working.current) return undefined
+    if (mutations.pending) { setError('Wait for pending changes to sync before importing or restoring history.'); return undefined }
     if (!navigator.onLine) {
       setError('Connect to start, change, or end a shared session. You can still add moods and notes to the current puff while offline.')
       return undefined
@@ -60,14 +75,7 @@ export function useCloudStore(userId: string) {
     try { return await operation() }
     catch (e) { if (mounted.current) setError(syncError(e)); return undefined }
     finally { working.current = false; if (mounted.current) setBusy(false) }
-  }, [])
-
-  const queue = useCallback((operation: () => Promise<void>) => {
-    setWrites(n => n + 1)
-    operation().catch(e => { if (mounted.current) setError(syncError(e)) }).finally(() => {
-      if (mounted.current) setWrites(n => n - 1)
-    })
-  }, [])
+  }, [mutations])
 
   const restoreDeviceCopy = async (key: string) => {
     const result = await perform(async () => {
@@ -78,58 +86,26 @@ export function useCloudStore(userId: string) {
     if (result) setNotice(`Recovery checked: ${result.added} session${result.added === 1 ? '' : 's'} added. Existing sessions and intentional deletions were kept. Your device backup is still available.`)
   }
 
-  const actions = useMemo(() => {
-    const active = () => current.current.active
-    const addEvent = (event: PuffEvent) => {
-      const s = active()
-      if (s) queue(() => repository.addEvent(s.id, s.puffs[s.puffs.length - 1].n, event))
-    }
-    return {
-      startSession(input: StartInput) {
-        const now = Date.now()
-        const session: Session = { ...input, id: uid(), startedAt: now, puffs: [{ n: 1, startedAt: now, events: [] }] }
-        return perform(() => repository.start(session))
-      },
-      addMood(emoji: string, label: string) { addEvent({ id: uid(), at: Date.now(), kind: 'mood', emoji, label }) },
-      addNote(text: string) { addEvent({ id: uid(), at: Date.now(), kind: 'note', text }) },
-      removeEvent(id: string) {
-        const s = active()
-        if (s) queue(() => repository.removeEvent(s.id, s.puffs[s.puffs.length - 1].n, id))
-      },
-      anotherPuff() {
-        const s = active()
-        return s ? perform(() => repository.another(s.id, s.puffs[s.puffs.length - 1].n, Date.now())) : undefined
-      },
-      async finishSession(endedAt?: number) {
-        const s = active()
-        if (!s) return null
-        const now = Date.now()
-        const end = endedAt ?? now
-        const error = endTimeError(end, latestActivityAt(s), now)
-        if (error) throw new Error(error)
-        return (await perform(async () => { await repository.finish(s.id, s.puffs[s.puffs.length - 1].n, end); return s.id })) ?? null
-      },
-      async resumeSession(id: string) { return (await perform(async () => { await repository.resume(id); return true })) ?? false },
-      async removePuffs(id: string, numbers: number[]) {
-        return (await perform(async () => { await repository.removePuffs(id, numbers); return true })) ?? false
-      },
-      async discardPuff(n: number) {
-        const s = active()
-        if (!s) return false
-        return (await perform(async () => { await repository.discardPuff(s.id, n); return true })) ?? false
-      },
-      deleteSession(id: string) { return perform(() => repository.removeSession(id)) },
-      async importData(data: ImportedData) {
-        const result = await perform(() => repository.importData(data, false))
-        if (!result) throw new Error('Import did not finish. Your backup is unchanged; reconnect and try again.')
-        return result
-      },
-    }
-  }, [repository, perform, queue])
+  const actions = useMemo(() => ({
+    ...optimisticActions(repository, mutations, online => {
+      if (working.current) return false
+      if (online && !navigator.onLine) {
+        setError('Connect to start, change, or end a shared session. You can still add moods and notes to the current puff while offline.')
+        return false
+      }
+      setError('')
+      return true
+    }),
+    async importData(data: ImportedData) {
+      const result = await perform(() => repository.importData(data, false))
+      if (!result) throw new Error('Import did not finish. Your backup is unchanged; reconnect and try again.')
+      return result
+    },
+  }), [repository, mutations, perform])
 
   return {
-    store: snapshot.store, actions, ready, busy, error, notice,
-    pending: snapshot.pending || writes > 0, cached: snapshot.cached,
+    store, actions, ready, busy, error, notice,
+    pending: snapshot.pending || pending, cached: snapshot.cached,
     retry: () => setRetry(n => n + 1), restoreDeviceCopy,
   }
 }

@@ -25,7 +25,7 @@ export function SyncBar({ auth, cloud }: { auth: AuthState; cloud?: CloudState }
       {!auth.user && <p className="sync-copy">{auth.configured
         ? 'Sign in to sync this device’s history and active session with your other devices. Your data stays private to your account.'
         : 'Your sessions are saved in this browser. Cloud sync is not enabled for this app yet.'}</p>}
-      {cloud?.pending && <p className="sync-copy">Changes will upload when connected. Wait for “Synced” before switching devices or signing out.</p>}
+      {cloud?.pending && <p className="sync-copy">Saving in the background. Keep this app open until “Synced” before switching devices or signing out.</p>}
       {cloud?.notice && <p className="sync-copy" role="status">{cloud.notice}</p>}
       {(auth.error || cloud?.error) && <div className="sync-error" role="alert">
         <p>{auth.error || cloud?.error}</p>
