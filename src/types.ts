@@ -23,9 +23,11 @@ export interface SessionStrain {
   custom?: boolean
 }
 
-export type PuffEvent =
+/** groupId links the emotions and text saved by one popup submission. */
+export type PuffEvent = { groupId?: string } & (
   | { id: string; at: number; kind: 'mood'; emoji: string; label: string }
   | { id: string; at: number; kind: 'note'; text: string }
+)
 
 export interface Puff {
   /** Stable storage identity. Display the position in session.puffs + 1 as the puff number. */

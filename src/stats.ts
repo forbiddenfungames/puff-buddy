@@ -1,3 +1,4 @@
+import { compareMoods } from './moods'
 import type { PuffEvent, Session } from './types'
 
 export interface MoodTotal {
@@ -15,7 +16,7 @@ export function moodCounts(events: PuffEvent[]): Map<string, number> {
   return m
 }
 
-/** Mood totals across every puff of a session, most tapped first. */
+/** Mood totals across every puff of a session, in popup order. */
 export function sessionMoods(session: Session): MoodTotal[] {
   const totals = new Map<string, MoodTotal>()
   for (const p of session.puffs) {
@@ -26,7 +27,7 @@ export function sessionMoods(session: Session): MoodTotal[] {
       totals.set(ev.emoji, t)
     }
   }
-  return [...totals.values()].sort((a, b) => b.count - a.count)
+  return [...totals.values()].sort(compareMoods)
 }
 
 export function noteCount(session: Session): number {

@@ -265,15 +265,23 @@ input[type='number'].input { -moz-appearance: textfield; appearance: textfield; 
 .mood-trigger[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--effect-ink); }
 .mood-trigger:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) { .mood-trigger { transition: none; } }
-.mood-popover { display: flex; flex-direction: column; position: absolute; top: calc(100% + 12px); left: 0; z-index: 6; width: min(100%, 420px); padding: 16px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); box-shadow: 0 12px 36px #183e2e26; }
-.mood-popover-top { top: auto; bottom: calc(100% + 12px); }
-.mood-popover-negative { left: auto; right: 0; }
-.mood-popover.mood-popover-top::before { top: auto; bottom: -7px; transform: rotate(225deg); }
-.mood-popover::before { content: ''; position: absolute; top: -7px; left: 25%; width: 12px; height: 12px; background: var(--surface); border-top: 1px solid var(--line-strong); border-left: 1px solid var(--line-strong); transform: rotate(45deg); }
-.mood-popover-negative::before { left: auto; right: 25%; }
-.mood-popover-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.mood-picker-close { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 24px; }
-.mood-popover .moods { min-height: 0; max-height: 360px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 6px; }
+.mood-dialog { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--surface); color: var(--ink); }
+.mood-dialog-inner { display: flex; flex-direction: column; width: 100%; max-width: 720px; height: 100%; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+.mood-dialog-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.mood-dialog-head h2 { margin: 0; font-family: var(--font-display); font-size: clamp(22px, 4vw, 30px); }
+.mood-picker-close { display: grid; flex-shrink: 0; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 28px; }
+.mood-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+.mood-tab { padding: 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 12px 12px 0 0; background: transparent; color: var(--ink-2); font-size: 16px; font-weight: 600; }
+.mood-tab[aria-selected="true"] { border-bottom-color: var(--effect-ink); background: var(--effect-bg); color: var(--effect-ink); }
+.mood-dialog-help { flex-shrink: 0; margin: 18px 0 10px; color: var(--ink-2); font-size: 14px; }
+.mood-dialog-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 6px 20px; }
+.mood-dialog-foot { flex-shrink: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.mood-dialog-foot p { margin: 0 0 12px; text-align: center; color: var(--ink-2); font-size: 13px; }
+.mood-dialog-foot .btn { min-height: 52px; }
+.mood-dialog-note { flex-shrink: 0; padding: 12px 0 16px; }
+.mood-dialog-note .field-label { display: block; margin-bottom: 8px; }
+.mood-dialog-note .field-label span { font-weight: 400; color: var(--ink-2); }
+.mood-dialog-note textarea { display: block; width: 100%; resize: none; }
 .moods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .mood { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 15px 4px 12px; background: var(--effect-bg); color: var(--effect-ink); border: 1px solid var(--effect-border); border-radius: 14px; user-select: none; transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease; }
 .mood:hover { border-color: var(--effect-ink); background: var(--effect-active); transform: translateY(-3px) rotate(-1deg); }
@@ -300,7 +308,8 @@ input[type='number'].input { -moz-appearance: textfield; appearance: textfield; 
 .feed-moods { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .feed-emoji { font-size: 18px; margin-right: 6px; vertical-align: -2px; }
 .feed-mult { color: var(--hybrid); font-family: var(--font-mono); font-size: 12px; }
-.feed-note-text { display: block; white-space: pre-wrap; border-left: 3px solid var(--leaf); padding-left: 10px; }
+.feed-note-text { display: block; white-space: pre-wrap; }
+.feed-moods > .feed-note-text { flex-basis: 100%; min-width: 0; }
 .feed-remove { background: none; border: 0; color: var(--ink-3); font-size: 18px; line-height: 1; padding: 3px 7px; }
 .feed-remove:hover { color: var(--danger); }
 .feed-empty { color: var(--ink-3); font-size: 13px; margin: 0; padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
@@ -456,4 +465,3 @@ input[type='number'].input { -moz-appearance: textfield; appearance: textfield; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-

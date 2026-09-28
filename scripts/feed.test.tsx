@@ -8,8 +8,8 @@ import type { PuffEvent } from '../src/types'
 const mood = (id: string, at: number, emoji = '😊', label = 'Happy'): PuffEvent => ({ id, at, kind: 'mood', emoji, label })
 const note = (id: string, at: number, text: string): PuffEvent => ({ id, at, kind: 'note', text })
 
-test('groups different moods and counts repeats within a minute without modifying events', () => {
-  const events = [mood('a', 1000), mood('b', 20000, '😌', 'Relaxed'), mood('c', 61000)]
+test('groups emotions from one popup without modifying events', () => {
+  const events = [mood('a', 1000), mood('b', 20000, '😌', 'Relaxed'), mood('c', 61000)].map(e => ({ ...e, groupId: 'popup-1' }))
   const original = structuredClone(events)
   const rows = groupEvents(events)
   assert.equal(rows.length, 1)
@@ -22,12 +22,12 @@ test('groups different moods and counts repeats within a minute without modifyin
   assert.deepEqual(events, original)
 })
 
-test('the minute starts at the first entry, even when later taps are close together', () => {
+test('ungrouped emotions never merge by time', () => {
   const rows = groupEvents([mood('a', 1000), mood('b', 60000), mood('c', 61001)])
-  assert.deepEqual(rows.map(r => r.ids), [['a', 'b'], ['c']])
+  assert.deepEqual(rows.map(r => r.ids), [['a'], ['b'], ['c']])
 })
 
-test('consecutive notes preserve lines and split after a minute or an intervening mood', () => {
+test('only consecutive main-screen notes merge within a minute', () => {
   const rows = groupEvents([
     note('a', 0, 'First\nline'), note('b', 60000, 'Second'), note('c', 60001, 'Third'),
     mood('d', 60002), note('e', 60003, 'Fourth'), mood('f', 60004),
@@ -39,14 +39,39 @@ test('consecutive notes preserve lines and split after a minute or an intervenin
 
 test('feed renders grouped mood tags and multiline notes in newest row order', () => {
   const html = renderToStaticMarkup(createElement(Feed, {
-    events: [mood('a', 0), mood('b', 1, '😌', 'Relaxed'), mood('c', 2), note('d', 3, 'First'), note('e', 4, 'Second')],
+    events: [mood('a', 0), mood('b', 1, '😌', 'Relaxed'), mood('c', 2), note('d', 3, 'First'), note('e', 4, 'Second')].map(e => ({ ...e, groupId: 'popup-1' })),
     since: 0, emptyText: 'Empty', onRemove: () => {},
   }))
-  assert.equal((html.match(/<li /g) ?? []).length, 2)
+  assert.equal((html.match(/<li /g) ?? []).length, 1)
   assert.match(html, /feed-moods/)
   assert.match(html, /×2/)
   assert.match(html, /First\nSecond/)
-  assert.match(html, /Remove grouped notes/)
-  assert.match(html, /Remove Happy, Relaxed/)
-  assert.ok(html.indexOf('First') < html.indexOf('feed-moods'))
+  assert.match(html, /Remove Happy, Relaxed and note/)
+  assert.ok(html.indexOf('feed-moods') < html.indexOf('First'))
+})
+
+
+test('separate popup notes remain separate even with identical timestamps', () => {
+  const rows = groupEvents([
+    { ...mood('a', 1000), groupId: 'one' },
+    { ...note('b', 1000, 'First popup'), groupId: 'one' },
+    { ...mood('c', 1000), groupId: 'two' },
+    { ...note('d', 1000, 'Second popup'), groupId: 'two' },
+    { ...note('e', 1000, 'Text-only popup'), groupId: 'three' },
+    note('f', 1000, 'Main screen'), note('g', 1001, 'Follow-up'),
+  ])
+  assert.deepEqual(rows.map(r => r.ids), [['a', 'b'], ['c', 'd'], ['e'], ['f', 'g']])
+})
+
+test('popup note identity survives cloud reordering of simultaneous events', () => {
+  const events = [
+    { ...mood('z', 1000), groupId: 'submission' },
+    { ...mood('b', 1000, '😌', 'Relaxed'), groupId: 'submission' },
+    { ...note('a', 1000, 'Feeling better'), groupId: 'submission' },
+  ]
+  const immediate = groupEvents(events)[0]
+  const synced = groupEvents([...events].sort((a, b) => a.id.localeCompare(b.id)))[0]
+  assert.equal(immediate.key, synced.key)
+  assert.deepEqual(immediate.moods, synced.moods)
+  assert.equal(immediate.text, synced.text)
 })

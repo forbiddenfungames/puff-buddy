@@ -1,11 +1,11 @@
 import { moodCounts } from '../stats'
-import { moodToneClass } from '../moods'
+import { compareMoods, moodToneClass } from '../moods'
 import { fmtClock, fmtOffset, fmtWords } from '../time'
 import type { Puff } from '../types'
 
 export function PuffSummary({ puff, number }: { puff: Puff; number: number }) {
   const counts = moodCounts(puff.events)
-  const moods = [...new Map(puff.events.filter(e => e.kind === 'mood').map(e => [e.emoji, e])).values()]
+  const moods = [...new Map(puff.events.filter(e => e.kind === 'mood').map(e => [e.emoji, e])).values()].sort(compareMoods)
   const notes = puff.events.filter(e => e.kind === 'note')
 
   return (

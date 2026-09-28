@@ -88,12 +88,12 @@ export function useStore() {
         setStore(s => ({ ...s, active: session }))
       },
 
-      addMood(emoji: string, label: string) {
-        pushEvent({ id: uid(), at: Date.now(), kind: 'mood', emoji, label })
+      addMood(emoji: string, label: string, groupId?: string) {
+        pushEvent({ id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) })
       },
 
-      addNote(text: string) {
-        pushEvent({ id: uid(), at: Date.now(), kind: 'note', text })
+      addNote(text: string, groupId?: string) {
+        pushEvent({ id: uid(), at: Date.now(), kind: 'note', text, ...(groupId ? { groupId } : {}) })
       },
 
       removeEvent(id: string) {

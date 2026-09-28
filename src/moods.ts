@@ -60,3 +60,12 @@ export function moodToneClass(label: string): string {
   const mood = MOODS.find(m => m.label === currentLabel)
   return `effect-${mood?.tone ?? 'neutral'}`
 }
+
+/** Shared display order: Good, then Bad, in the same order as the picker. */
+export function compareMoods(a: { emoji?: string; label: string }, b: { emoji?: string; label: string }): number {
+  const order = (value: { emoji?: string; label: string }) => {
+    const index = MOODS.findIndex(m => m.emoji === value.emoji || m.label === value.label)
+    return index < 0 ? MOODS.length : index
+  }
+  return order(a) - order(b)
+}

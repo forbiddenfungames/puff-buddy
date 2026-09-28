@@ -35,12 +35,12 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
       queue.enqueue({ apply: store => ({ ...store, active: session }),
         confirmed: store => store.active?.id === session.id, save: () => repository.start(session) })
     },
-    addMood(emoji: string, label: string) {
-      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'mood', emoji, label }
+    addMood(emoji: string, label: string, groupId?: string) {
+      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) }
       eventChange(event.id, event)
     },
-    addNote(text: string) {
-      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'note', text }
+    addNote(text: string, groupId?: string) {
+      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'note', text, ...(groupId ? { groupId } : {}) }
       eventChange(event.id, event)
     },
     removeEvent(id: string) { eventChange(id) },

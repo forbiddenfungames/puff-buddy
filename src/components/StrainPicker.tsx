@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { findExact, loadStrains, searchStrains } from '../strains'
-import { moodToneClass } from '../moods'
+import { compareMoods, moodToneClass } from '../moods'
 import { TYPE_LABEL, type SessionStrain, type Strain } from '../types'
 
 
@@ -102,7 +102,7 @@ export function StrainPicker({
         </div>
         {full && full.e.length > 0 && (
           <div className="chips">
-            {full.e.map(e => (
+            {[...full.e].sort((a, b) => compareMoods({ label: a }, { label: b })).map(e => (
               <span key={e} className={`chip effect-tag ${moodToneClass(e)}`}>
                 {e}
               </span>
@@ -178,7 +178,7 @@ export function StrainPicker({
                 {s.t}
                 {s.r > 0 ? ` · ${s.r.toFixed(1)}★` : ''}
               </span>
-              {s.e.length > 0 && <span className="picker-effects">{s.e.slice(0, 3).join(', ')}</span>}
+              {s.e.length > 0 && <span className="picker-effects">{[...s.e].sort((a, b) => compareMoods({ label: a }, { label: b })).slice(0, 3).join(', ')}</span>}
             </li>
           ))}
           {showCustom && (

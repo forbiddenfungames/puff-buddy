@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { PuffEvent } from '../types'
-import { moodToneClass } from '../moods'
+import { compareMoods, moodToneClass } from '../moods'
 import { fmtClock, fmtOffset } from '../time'
 
 interface Row {
   key: string
+  groupId?: string
   at: number
   lastAt: number
   kind: 'mood' | 'note'
@@ -14,18 +15,22 @@ interface Row {
   ids: string[]
 }
 
-/** Consecutive events of one kind share a row for one minute from its first event. */
+/** Popup submissions stay distinct; only consecutive main-screen text notes merge by time. */
 export function groupEvents(events: PuffEvent[], windowMs = 60_000): Row[] {
   const rows: Row[] = []
   for (const ev of events) {
     const last = rows[rows.length - 1]
-    if (last && last.kind === ev.kind && ev.at >= last.lastAt && ev.at - last.at <= windowMs) {
+    const sameSubmission = ev.groupId && last?.groupId === ev.groupId
+    const nearbyNotes = last && !last.groupId && !ev.groupId && last.kind === 'note' && ev.kind === 'note'
+      && ev.at >= last.lastAt && ev.at - last.at <= windowMs
+    if (last && (sameSubmission || nearbyNotes)) {
       if (ev.kind === 'mood') {
+        last.kind = 'mood'
         const mood = last.moods.find(m => m.emoji === ev.emoji)
         if (mood) mood.count += 1
         else last.moods.push({ emoji: ev.emoji, label: ev.label, count: 1 })
       } else {
-        last.text += `\n${ev.text}`
+        last.text = last.text === undefined ? ev.text : `${last.text}\n${ev.text}`
       }
       last.count += 1
       last.lastAt = ev.at
@@ -34,10 +39,11 @@ export function groupEvents(events: PuffEvent[], windowMs = 60_000): Row[] {
     }
     rows.push(
       ev.kind === 'mood'
-        ? { key: ev.id, at: ev.at, lastAt: ev.at, kind: 'mood', moods: [{ emoji: ev.emoji, label: ev.label, count: 1 }], count: 1, ids: [ev.id] }
-        : { key: ev.id, at: ev.at, lastAt: ev.at, kind: 'note', moods: [], text: ev.text, count: 1, ids: [ev.id] },
+        ? { key: ev.groupId ? `group:${ev.groupId}` : ev.id, groupId: ev.groupId, at: ev.at, lastAt: ev.at, kind: 'mood', moods: [{ emoji: ev.emoji, label: ev.label, count: 1 }], count: 1, ids: [ev.id] }
+        : { key: ev.groupId ? `group:${ev.groupId}` : ev.id, groupId: ev.groupId, at: ev.at, lastAt: ev.at, kind: 'note', moods: [], text: ev.text, count: 1, ids: [ev.id] },
     )
   }
+  for (const row of rows) row.moods.sort(compareMoods)
   return rows
 }
 
@@ -58,10 +64,18 @@ export function Feed({
   emptyText: string
 }) {
   const [toggledTimes, setToggledTimes] = useState<Set<string>>(() => new Set())
+  const [pendingRemoval, setPendingRemoval] = useState<string[]>([])
+  const removalDialog = useRef<HTMLDialogElement>(null)
+  const confirmationId = useId()
+  const cancelRemoval = () => {
+    removalDialog.current?.close()
+    setPendingRemoval([])
+  }
   const rows = groupEvents(events)
   if (order === 'newest') rows.reverse()
   if (rows.length === 0) return <p className="feed-empty">{emptyText}</p>
   return (
+    <>
     <ol className="feed">
       {rows.map(r => {
         const absolute = showClock !== toggledTimes.has(r.key)
@@ -80,8 +94,7 @@ export function Feed({
               {absolute ? fmtClock(r.at) : fmtOffset(r.at - since)}
             </time>
           </button>
-          {r.kind === 'mood' ? (
-            <span className="feed-body feed-moods">
+            <span className={`feed-body${r.moods.length ? ' feed-moods' : ''}`}>
               {r.moods.map(mood => (
                 <span key={mood.emoji} className={`effect-tag ${moodToneClass(mood.label)}`}>
                   <span className="feed-emoji" aria-hidden="true">{mood.emoji}</span>
@@ -89,16 +102,17 @@ export function Feed({
                   {mood.count > 1 && <span className="feed-mult"> ×{mood.count}</span>}
                 </span>
               ))}
+              {r.text !== undefined && <span className="feed-note-text">{r.text}</span>}
             </span>
-          ) : (
-            <span className="feed-body feed-note-text">{r.text}</span>
-          )}
           {onRemove ? (
             <button
               type="button"
               className="feed-remove"
-              aria-label={r.kind === 'note' ? (r.count > 1 ? 'Remove grouped notes' : 'Remove note') : `Remove ${r.moods.map(m => m.label).join(', ')}`}
-              onClick={() => r.ids.forEach(onRemove)}
+              aria-label={r.kind === 'note' ? (r.count > 1 ? 'Remove grouped notes' : 'Remove note') : `Remove ${r.moods.map(m => m.label).join(', ')}${r.text !== undefined ? ' and note' : ''}`}
+              onClick={() => {
+                setPendingRemoval([...r.ids])
+                removalDialog.current?.showModal()
+              }}
             >
               ×
             </button>
@@ -109,5 +123,20 @@ export function Feed({
         )
       })}
     </ol>
+    <dialog ref={removalDialog} className="confirm-dialog" aria-labelledby={`${confirmationId}-title`}
+      aria-describedby={`${confirmationId}-copy`}
+      onCancel={event => { event.preventDefault(); cancelRemoval() }}>
+      <h2 id={`${confirmationId}-title`}>Remove this note?</h2>
+      <p id={`${confirmationId}-copy`}>This note and its emotions will be removed.</p>
+      <div className="data-actions">
+        <button type="button" className="btn btn-secondary" autoFocus onClick={cancelRemoval}>Cancel</button>
+        <button type="button" className="btn btn-danger" onClick={() => {
+          const ids = pendingRemoval
+          cancelRemoval()
+          ids.forEach(id => onRemove?.(id))
+        }}>Remove note</button>
+      </div>
+    </dialog>
+    </>
   )
 }

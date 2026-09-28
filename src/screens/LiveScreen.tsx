@@ -5,7 +5,6 @@ import { LeafMark } from '../components/Botanical'
 import { Feed } from '../components/Feed'
 import { MoodGrid } from '../components/MoodGrid'
 import { Tally } from '../components/Tally'
-import { moodCounts } from '../stats'
 import { fmtClock, fmtDate, fmtTimer, fmtWords } from '../time'
 import { endTimeError, firstPuffAt, isLongSession, latestActivityAt, localDateTime } from '../sessionTiming'
 import type { Session } from '../types'
@@ -27,8 +26,8 @@ export function LiveScreen({
   dialog?: LiveDialog
   onOpenDialog: (dialog: LiveDialog) => void
   onCloseDialog: () => void
-  onMood: (emoji: string, label: string) => void
-  onNote: (text: string) => void
+  onMood: (emoji: string, label: string, groupId?: string) => void
+  onNote: (text: string, groupId?: string) => void
   onRemove: (id: string) => void
   onAnother: () => void
   onDone: (endedAt?: number) => boolean | Promise<boolean>
@@ -107,7 +106,6 @@ export function LiveScreen({
   const puff = session.puffs[session.puffs.length - 1]
   const selected = session.puffs.find(p => p.n === selectedN) ?? puff
   const isActive = selected.n === puff.n
-  const counts = moodCounts(puff.events)
   const puffCount = session.puffs.length
 
   useEffect(() => {
@@ -179,7 +177,7 @@ export function LiveScreen({
           <section className="block">
             <h2 className="block-title">How's your head?</h2>
             <p className="block-copy">Check in with yourself. Every feeling belongs here.</p>
-            <MoodGrid counts={counts} onTap={m => onMood(m.emoji, m.label)} />
+            <MoodGrid onTap={(m, groupId) => onMood(m.emoji, m.label, groupId)} onNote={onNote} />
           </section>
 
           <section className="block">
