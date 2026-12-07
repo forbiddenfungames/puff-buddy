@@ -1,69 +1,145 @@
-import { useRef, useState } from 'react'
-import { Tally } from '../components/Tally'
+import { useMemo, useRef, useState } from 'react'
 import { BudMascot } from '../components/Botanical'
+import { LeaflyLink } from '../components/LeaflyLink'
+import { MoodTotals } from '../components/MoodTotals'
+import { SearchHighlight } from '../components/SearchHighlight'
+import { SessionTimeline } from '../components/SessionTimeline'
+import { ShareSessionDialog } from '../components/ShareSessionDialog'
+import { matchSession, searchTerms, sessionSearchIndex } from '../historySearch'
 import { sessionMoods } from '../stats'
-import { moodToneClass } from '../moods'
 import { fmtClock, fmtDate, fmtMinutes } from '../time'
-import type { Store } from '../types'
+import { TYPE_LABEL, type Session, type Store } from '../types'
 
-export function HistoryScreen({
-  store,
-  onOpenActive,
-  onOpen,
-  onEdit,
-  onResume,
-  onDelete,
-}: {
-  store: Store
-  onOpenActive: () => void
-  onOpen: (id: string) => void
-  onEdit: (id: string) => void
-  onResume: (id: string) => boolean | Promise<boolean>
-  onDelete: (id: string) => void | Promise<void>
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function SessionCard({ session, terms, details, onOpenActive, onEdit }: {
+  session: Session
+  terms: RegExp[]
+  details?: string[]
+  onOpenActive?: () => void
+  onEdit?: () => void
 }) {
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [resuming, setResuming] = useState<string | null>(null)
-  const [resumeError, setResumeError] = useState<{ id: string; text: string } | null>(null)
-  const deleteButtonRef = useRef<HTMLButtonElement | null>(null)
-  const [deleteError, setDeleteError] = useState('')
-  const sessions = store.sessions
-  const active = store.active
+  const [sharing, setSharing] = useState(false)
+  const active = !onEdit
+  const notes = session.puffs.flatMap(p => p.events
+    .filter(e => e.kind === 'note')
+    .map((note, i) => ({ note, key: `${p.n}:${i}:${note.id}` })))
+    .sort((a, b) => a.note.at - b.note.at)
+  const date = fmtDate(session.date, { year: true })
+  const clock = fmtClock(session.startedAt)
+  const highlight = (text: string) => <SearchHighlight text={text} terms={terms} />
 
-  const totalPuffs = sessions.reduce((n, s) => n + s.puffs.length, 0)
-  const totalGrams = sessions.reduce((n, s) => n + s.grams, 0)
+  return (
+    <article className={active ? 'card history-active' : 'card'} aria-label={active ? 'Active session' : undefined}>
+      <div className="card-top">
+        {active ? (
+          <span className="history-active-label"><span className="live-dot" aria-hidden="true" /> <span>{highlight('Active session')}</span></span>
+        ) : (
+          <div className="card-when">
+            <span>{highlight(date)}</span>
+            <span className="card-time">
+              <span className="mono">
+                {highlight(clock)}
+                {session.endedAt !== undefined && <> - {highlight(fmtClock(session.endedAt))}</>}
+              </span>
+              {session.endedAt !== undefined && (
+                <>
+                  <span className="sep"> · </span>
+                  <span>{highlight(fmtMinutes(session.endedAt - session.startedAt))}</span>
+                </>
+              )}
+            </span>
+          </div>
+        )}
+        {onEdit && (
+          <div className="card-actions">
+            <button type="button" aria-label="Share session" title="Share session" aria-haspopup="dialog" onClick={() => setSharing(true)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 10V1.5m-3 3 3-3 3 3M5 7H3a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2" />
+              </svg>
+            </button>
+            <button type="button" aria-label="Edit session" title="Edit session" onClick={onEdit}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2.5 10.5 10 3a2.12 2.12 0 0 1 3 3l-7.5 7.5L2 14l.5-3.5ZM8.75 4.25l3 3" />
+              </svg>
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="strain-heading">
+        <h2 className="card-strain">{highlight(session.strain.name)}</h2>
+        <LeaflyLink strain={session.strain} />
+      </div>
+      <div className="card-meta">
+        <span className={`type-chip type-${session.strain.type}`}>
+          <span>{highlight(TYPE_LABEL[session.strain.type])}</span>
+        </span>
+        <span className="sep">·</span>
+        <span>{highlight(plural(session.puffs.length, 'puff'))}{active && ' so far'}</span>
+        <span className="sep">·</span>
+        <span>{highlight(`${session.grams} g`)}</span>
+      </div>
+      {details && details.length > 0 && (
+        <div className="card-meta">{details.map(text => <span key={text}>{highlight(text)}</span>)}</div>
+      )}
+      {active && <p className="history-active-started">Started {highlight(date)} at <span className="mono">{highlight(clock)}</span></p>}
+      {session.puffs.length > 0 && <SessionTimeline session={session} terms={terms} />}
+      <MoodTotals totals={sessionMoods(session)} terms={terms} />
+      {notes.length > 0 && (
+        <ol className="card-notes" aria-label="Session notes">
+          {notes.map(({ note, key }) => (
+            <li key={key}>
+              <time className="mono" dateTime={new Date(note.at).toJSON() ?? undefined}>{highlight(fmtClock(note.at))}</time>
+              <span>{highlight(note.text)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {onOpenActive && (
+        <button type="button" className="link history-active-link" onClick={onOpenActive}>
+          Back to active session <span aria-hidden="true">→</span>
+        </button>
+      )}
+      {sharing && <ShareSessionDialog session={session} onClose={() => setSharing(false)} />}
+    </article>
+  )
+}
 
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-  const cancelDelete = () => {
-    setConfirmDelete(null)
-    setDeleteError('')
-    deleteButtonRef.current?.focus()
-  }
-
-  const doDelete = async (id: string) => {
-    if (deleting || confirmDelete !== id) return
-    setDeleting(true)
-    setDeleteError('')
-    try {
-      await onDelete(id)
-      setConfirmDelete(null)
-    } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'This session could not be deleted. Please try again.')
-    } finally {
-      setDeleting(false)
+export function HistoryScreen({ store, query, onQueryChange, onOpenActive, onEdit }: {
+  store: Store
+  query: string
+  onQueryChange: (query: string) => void
+  onOpenActive: () => void
+  onEdit: (id: string) => void
+}) {
+  const search = useRef<HTMLInputElement>(null)
+  const terms = useMemo(() => searchTerms(query), [query])
+  const filtering = terms.length > 0
+  const index = useMemo(() => {
+    if (!filtering) return null
+    const entries = new Map(store.sessions.map(s => [s, sessionSearchIndex(s)]))
+    if (store.active) entries.set(store.active, sessionSearchIndex(store.active))
+    return entries
+  }, [store, filtering])
+  const matches = useMemo(() => {
+    if (!index) return null
+    const results = new Map<Session, string[]>()
+    for (const [session, data] of index) {
+      const details = matchSession(data, terms)
+      if (details) results.set(session, details)
     }
-  }
-
-  const doResume = async (id: string) => {
-    if (resuming || store.active) return
-    setResuming(id)
-    setResumeError(null)
-    try {
-      if (!await onResume(id)) throw new Error('The session could not be resumed. Check your connection and try again.')
-    } catch (err) {
-      setResumeError({ id, text: err instanceof Error ? err.message : 'The session could not be resumed.' })
-    } finally { setResuming(null) }
+    return results
+  }, [index, terms])
+  const sessions = matches ? store.sessions.filter(session => matches.has(session)) : store.sessions
+  const active = store.active && (!matches || matches.has(store.active)) ? store.active : null
+  const counted = filtering && active ? [active, ...sessions] : sessions
+  const totalPuffs = counted.reduce((n, s) => n + s.puffs.length, 0)
+  const totalGrams = counted.reduce((n, s) => n + s.grams, 0)
+  const clear = () => {
+    onQueryChange('')
+    search.current?.focus()
   }
 
   return (
@@ -71,133 +147,41 @@ export function HistoryScreen({
       <span className="eyebrow">Your little green book</span>
       <h1 className="h-display">History</h1>
       <p className="lede">Past puffs. Patterns. Personal discoveries.</p>
-      {active && (
-        <article className="card history-active" aria-label="Active session">
-          <button type="button" className="card-open" onClick={onOpenActive}>
-            <div className="history-active-label">
-              <span className="live-dot" aria-hidden="true" /> Active session
-            </div>
-            <div className="card-strain">
-              <span className={`type-dot type-${active.strain.type}`} />
-              {active.strain.name}
-            </div>
-            <div className="card-meta">
-              <Tally n={active.puffs.length} />
-              <span>{plural(active.puffs.length, 'puff')} so far</span>
-              <span className="sep">·</span>
-              <span>{active.grams} g</span>
-            </div>
-            <p className="history-active-started">
-              Started {fmtDate(active.date, { year: true })} at <span className="mono">{fmtClock(active.startedAt)}</span>
-            </p>
-            <span className="history-active-link">Back to active session <span aria-hidden="true">→</span></span>
-          </button>
-        </article>
+      <div className="history-search" role="search">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input ref={search} type="search" className="input" aria-label="Search history" placeholder="Search strains, moods, notes…"
+          value={query} onChange={e => onQueryChange(e.target.value)} />
+        {query && <button type="button" aria-label="Clear search" onClick={clear}>×</button>}
+      </div>
+      {counted.length > 0 && (
+        <p className="stats" role="status">
+          {plural(counted.length, 'session')} · {plural(totalPuffs, 'puff')} · {Number(totalGrams.toFixed(2))} g
+        </p>
       )}
-      {sessions.length === 0 ? (
+      {active && <SessionCard session={active} terms={terms} details={matches?.get(active)} onOpenActive={onOpenActive} />}
+      {filtering && !counted.length && (
+        <div className="empty" role="status">
+          <p className="empty-title">No matching sessions</p>
+          <button type="button" className="link" onClick={clear}>Show all sessions</button>
+        </div>
+      )}
+      {!filtering && !sessions.length && (
         <div className="empty">
           <BudMascot />
           <p className="empty-title">Room to grow.</p>
           <p>{active ? 'Your first session is in progress. Finished sessions land here.' : 'Start one from the New session tab. Finished sessions land here.'}</p>
         </div>
-      ) : (
-        <>
-          <p className="stats">
-            {plural(sessions.length, 'session')} · {plural(totalPuffs, 'puff')} · {Number(totalGrams.toFixed(2))} g
-          </p>
-          <div className="cards">
-            {sessions.map(s => {
-              const moods = sessionMoods(s).slice(0, 4)
-              const duration = (s.endedAt ?? s.startedAt) - s.startedAt
-              return (
-                <article key={s.id} className="card">
-                  <button type="button" className="card-open" onClick={() => onOpen(s.id)}>
-                    <div className="card-top">
-                      <span>{fmtDate(s.date, { year: true })}</span>
-                      <span className="mono">{fmtClock(s.startedAt)}</span>
-                    </div>
-                    <div className="card-strain">
-                      <span className={`type-dot type-${s.strain.type}`} />
-                      {s.strain.name}
-                    </div>
-                    <div className="card-meta">
-                      <Tally n={s.puffs.length} />
-                      <span>{plural(s.puffs.length, 'puff')}</span>
-                      <span className="sep">·</span>
-                      <span>{s.grams} g</span>
-                      <span className="sep">·</span>
-                      <span>{fmtMinutes(duration)}</span>
-                    </div>
-                    {moods.length > 0 && (
-                      <div className="card-moods">
-                        {moods.map(m => (
-                          <span key={m.emoji} title={m.label} className={`effect-tag ${moodToneClass(m.label)}`}>
-                            {m.emoji} <b>×{m.count}</b>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                  <div className="card-actions">
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={!!store.active || !!resuming || deleting}
-                      onClick={() => void doResume(s.id)}>
-                      {resuming === s.id ? 'Resuming…' : 'Resume session'}
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={!!resuming || deleting} onClick={() => onEdit(s.id)}>
-                      Edit session
-                    </button>
-                    <button
-                      type="button"
-                      className="link link-danger card-delete"
-                      aria-label={`Delete ${s.strain.name} session from ${fmtDate(s.date, { year: true })} at ${fmtClock(s.startedAt)}`}
-                      aria-expanded={confirmDelete === s.id}
-                      disabled={deleting || !!resuming}
-                      onClick={e => {
-                        deleteButtonRef.current = e.currentTarget
-                        setDeleteError('')
-                        setConfirmDelete(confirmDelete === s.id ? null : s.id)
-                      }}
-                    >
-                      Delete session
-                    </button>
-                  </div>
-                  {store.active && <p className="card-action-hint">Finish the active session before resuming this one.</p>}
-                  {resumeError?.id === s.id && <p className="card-action-hint sync-error" role="alert">{resumeError.text}</p>}
-                  {confirmDelete === s.id && (
-                    <div
-                      className="delete-confirmation"
-                      role="group"
-                      aria-label="Confirm session deletion"
-                      aria-busy={deleting}
-                      onKeyDown={e => {
-                        if (e.key === 'Escape' && !deleting) {
-                          e.preventDefault()
-                          cancelDelete()
-                        }
-                      }}
-                    >
-                      <p>
-                        Delete <strong>{s.strain.name}</strong> from {fmtDate(s.date, { year: true })} at {fmtClock(s.startedAt)}?
-                        {' '}This removes the session and all its puffs, moods and notes. This cannot be undone.
-                      </p>
-                      <div className="data-actions">
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={cancelDelete} disabled={deleting} autoFocus>
-                          Cancel
-                        </button>
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => void doDelete(s.id)} disabled={deleting}>
-                          {deleting ? 'Deleting…' : 'Delete permanently'}
-                        </button>
-                      </div>
-                      {deleteError && <p className="sync-error" role="alert">{deleteError}</p>}
-                    </div>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-        </>
       )}
-
+      {sessions.length > 0 && (
+        <div className="cards">
+          {sessions.map(s => (
+            <SessionCard key={s.id} session={s} terms={terms} details={matches?.get(s)} onEdit={() => onEdit(s.id)} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

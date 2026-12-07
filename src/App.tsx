@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { LiveScreen } from './screens/LiveScreen'
@@ -34,6 +34,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
   userId?: string
 }) {
   const { view, navigate: setView, back } = useNavigation()
+  const [historyQuery, setHistoryQuery] = useState('')
   const live = store.active
   useEffect(() => {
     if (busy) return
@@ -52,13 +53,12 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
     return resumed
   }
   const history = () => <HistoryScreen store={store}
+    query={historyQuery} onQueryChange={setHistoryQuery}
     onOpenActive={() => setView({ name: 'session' })}
-    onOpen={id => setView({ name: 'detail', id })}
     onEdit={id => {
       setView({ name: 'detail', id })
       setView({ name: 'detail', id, editing: true })
-    }}
-    onResume={resume} onDelete={actions.deleteSession} />
+    }} />
 
   let content: JSX.Element
   if (view.name === 'detail') {

@@ -81,12 +81,26 @@ that value (or drop it) in the workflow.
    end time** to enter the actual end date and local time. This updates the session
    and final puff together; the end cannot be before a recorded puff, mood or note,
    or in the future. Choose **Keep going** to return to the live session.
-5. **History** offers **Resume session** and **Edit session** on each saved
-   session. Resume reopens its last remaining puff; finish any active session
-   first. In Edit, mark individual puffs for deletion, undo a selection, then
-   **Save changes** or **Cancel**. Saving removes those puffs and their moods
-   and notes. Remaining puff numbers and timestamps stay unchanged. A session
-   with all puffs removed can still be resumed, which starts a new puff.
+5. **History** shows each session's puff count, labeled moods and notes, with
+   the earliest note first. Search across strains, moods, emojis, notes, dates,
+   times and amounts. All search terms must match the same session. Matching
+   text is highlighted on the cards.
+   Numbers on the timeline mark puff starts. Their spacing shows elapsed time.
+   Positive moods appear in green and negative moods in red. Repeated taps of
+   the same emoji within a minute of the first tap share a count. Nearby notes
+   group the same way. Tap any marker to see each entry, its time and puff number.
+   Select and copy text directly from an entry. The icon beside the strain title
+   opens the strain page on Leafly in a new tab or searches for a custom name.
+   Use the share icon beside the pencil to preview one saved session as a PNG
+   or text. Notes stay private unless you select **Include notes**. The preview
+   is generated on your device. Choose a destination in the system share sheet
+   where supported, or download the image or copy the text to share it yourself.
+   Use the pencil icon to resume or delete the session, or to mark individual
+   puffs for deletion. **Save changes** removes the marked puffs and their moods
+   and notes. You can also undo a selection or cancel the edit. **Resume session**
+   reopens the last remaining puff, or starts a new one if none remain. Finish
+   any active session first. **Delete session** asks for confirmation before
+   removing the entire session.
 
 If you reload mid-session, the live session is restored and the timers keep
 running from the original timestamps.
@@ -101,7 +115,7 @@ Run navigation regression tests with `npm run test:navigation`.
 
 Device-only sessions live in `localStorage` under `puff-tracker.v1`. Signed-in
 sessions live in your account's Firestore records with a browser cache. The
-**Your data** section at the bottom of History has:
+**Your data** section in Settings includes
 
 - **Copy as text** and **Download Markdown**: a readable log with a heading
   per session and puff and one line per mood tap or note. Copy puts formatted

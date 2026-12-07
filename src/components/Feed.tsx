@@ -90,7 +90,7 @@ export function Feed({
               else next.add(r.key)
               return next
             })}>
-            <time dateTime={new Date(r.at).toISOString()}>
+            <time dateTime={new Date(r.at).toJSON() ?? undefined}>
               {absolute ? fmtClock(r.at) : fmtOffset(r.at - since)}
             </time>
           </button>

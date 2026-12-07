@@ -28,9 +28,11 @@ export function fmtWords(ms: number): string {
   return `${h}h ${pad2(m % 60)}m`
 }
 
-export function fmtClock(ts: number): string {
+export function fmtClock(ts: number, showSeconds = false): string {
   const d = new Date(ts)
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  if (Number.isNaN(d.getTime())) return '—'
+  const clock = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  return showSeconds ? `${clock}:${pad2(d.getSeconds())}` : clock
 }
 
 /** Local calendar date as YYYY-MM-DD (not UTC). */

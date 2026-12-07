@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Feed } from '../components/Feed'
 import { copyRich, sessionBlocks, toHTML, toMarkdown } from '../readable'
-import { Tally } from '../components/Tally'
+import { LeaflyLink } from '../components/LeaflyLink'
+import { MoodTotals } from '../components/MoodTotals'
 import { noteCount, sessionMoods } from '../stats'
-import { moodToneClass } from '../moods'
 import { fmtClock, fmtDate, fmtMinutes } from '../time'
 import { TYPE_LABEL, type Session } from '../types'
 
@@ -33,34 +33,35 @@ export function SessionDetail({
   onResume: () => boolean | Promise<boolean>
   onNew: () => void
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteDialog = useRef<HTMLDialogElement>(null)
   const [removed, setRemoved] = useState<number[]>([])
-  const [working, setWorking] = useState(false)
+  const [pending, setPending] = useState<'save' | 'resume' | null>(null)
+  const working = pending !== null
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const preview = editing ? { ...session, puffs: session.puffs.filter(p => !removed.includes(p.n)) } : session
 
   useEffect(() => {
-    setRemoved([]); setError(''); setConfirmDelete(false)
+    setRemoved([]); setError('')
     if (editing) setSaved(false)
   }, [editing])
 
   const save = async () => {
     if (working) return
-    setWorking(true); setError('')
+    setPending('save'); setError('')
     try {
       if (!await onSave(removed)) throw new Error('Changes could not be saved. Check your connection and try again.')
       onCloseEdit(); setRemoved([]); setSaved(true)
     } catch (err) { setError(err instanceof Error ? err.message : 'Changes could not be saved.') }
-    finally { setWorking(false) }
+    finally { setPending(null) }
   }
   const resume = async () => {
-    if (working || !canResume) return
-    setWorking(true); setError('')
+    if (working || !canResume || removed.length) return
+    setPending('resume'); setError('')
     try {
       if (!await onResume()) throw new Error('The session could not be resumed. Check your connection and try again.')
     } catch (err) { setError(err instanceof Error ? err.message : 'The session could not be resumed.') }
-    finally { setWorking(false) }
+    finally { setPending(null) }
   }
   const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
   useEffect(() => {
@@ -73,11 +74,6 @@ export function SessionDetail({
     const blocks = sessionBlocks(session, 1)
     setCopied((await copyRich(toHTML(blocks), toMarkdown(blocks))) ? 'ok' : 'fail')
   }
-  useEffect(() => {
-    if (!confirmDelete) return
-    const t = setTimeout(() => setConfirmDelete(false), 4000)
-    return () => clearTimeout(t)
-  }, [confirmDelete])
 
   const totals = sessionMoods(preview)
   const notes = noteCount(preview)
@@ -92,9 +88,6 @@ export function SessionDetail({
             <strong>Session saved.</strong> {puffs} {puffs === 1 ? 'puff' : 'puffs'} over {fmtMinutes(duration)}
             {notes > 0 ? `, ${notes} ${notes === 1 ? 'note' : 'notes'}` : ''}.
           </span>
-          <button type="button" className="link" disabled={!canResume || working} onClick={() => void resume()}>
-            Not done yet? Resume
-          </button>
         </div>
       )}
       {!justFinished && (
@@ -103,7 +96,10 @@ export function SessionDetail({
         </button>
       )}
 
-      <h1 className="h-display">{session.strain.name}</h1>
+      <div className="strain-heading">
+        <h1 className="h-display">{session.strain.name}</h1>
+        <LeaflyLink strain={session.strain} />
+      </div>
       <div className="detail-meta">
         <span className={`type-chip type-${session.strain.type}`}>{TYPE_LABEL[session.strain.type]}</span>
         <span className="sep">·</span>
@@ -118,37 +114,50 @@ export function SessionDetail({
         <span>lasted {fmtMinutes(duration)}</span>
       </div>
       <div className="detail-row">
-        <div className="live-tally">
-          <Tally n={puffs} />
-          <span>
-            {puffs} {puffs === 1 ? 'puff' : 'puffs'}
-          </span>
-        </div>
-        <div className="detail-copy">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={editing || working} onClick={copySession}>
+        <span>{puffs} {puffs === 1 ? 'puff' : 'puffs'}</span>
+        {!editing && <div className="detail-copy">
+          <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={copySession}>
             Copy as text
           </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={onEdit}>Edit session</button>
           {copied === 'ok' && <span className="detail-copied">Copied. Paste it into Google Docs or Notes.</span>}
           {copied === 'fail' && <span className="detail-copied is-error">Clipboard unavailable.</span>}
-        </div>
+        </div>}
       </div>
 
-      {editing ? (
+      {editing && (
         <section className="session-editor" aria-label="Edit session">
           <h2 className="block-title">Edit session</h2>
           <p>Delete individual puffs below. Their moods and notes will be removed when you save.</p>
           <p role="status">{removed.length} {removed.length === 1 ? 'puff' : 'puffs'} marked for deletion.</p>
           <div className="data-actions">
-            <button type="button" className="btn btn-primary" disabled={working || removed.length === 0} onClick={() => void save()}>{working ? 'Saving…' : 'Save changes'}</button>
+            <button type="button" className="btn btn-primary" disabled={working || removed.length === 0} onClick={() => void save()}>{pending === 'save' ? 'Saving…' : 'Save changes'}</button>
             <button type="button" className="btn btn-ghost" disabled={working} onClick={onCloseEdit}>Cancel</button>
           </div>
+          <div className="session-actions">
+            <button type="button" className="btn btn-secondary" disabled={!canResume || working || removed.length > 0} onClick={() => void resume()}>
+              {pending === 'resume' ? 'Resuming…' : 'Resume session'}
+            </button>
+            <button type="button" className="link link-danger" disabled={working} onClick={() => deleteDialog.current?.showModal()}>
+              Delete session
+            </button>
+            {!canResume && <p className="data-copy">Finish the active session before resuming this one.</p>}
+            {canResume && removed.length > 0 && <p className="data-copy">Save or undo the marked deletions before resuming.</p>}
+          </div>
+          <dialog ref={deleteDialog} className="confirm-dialog" aria-labelledby="delete-session-title" aria-describedby="delete-session-copy">
+            <h2 id="delete-session-title">Delete session?</h2>
+            <p id="delete-session-copy">
+              This permanently removes the <strong>{session.strain.name}</strong> session from {fmtDate(session.date, { year: true })} at {fmtClock(session.startedAt)} and all its puffs, moods and notes. This cannot be undone.
+            </p>
+            <div className="data-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => deleteDialog.current?.close()}>Cancel</button>
+              <button type="button" className="btn btn-danger" onClick={() => {
+                deleteDialog.current?.close()
+                onDelete()
+              }}>Delete permanently</button>
+            </div>
+          </dialog>
         </section>
-      ) : (
-        <div className="session-actions">
-          <button type="button" className="btn btn-secondary" disabled={!canResume || working} onClick={() => void resume()}>{working ? 'Resuming…' : 'Resume session'}</button>
-          <button type="button" className="btn btn-ghost" disabled={working} onClick={onEdit}>Edit session</button>
-          {!canResume && <p className="data-copy">Finish the active session before resuming this one.</p>}
-        </div>
       )}
       {error && <p className="sync-error" role="alert">{error}</p>}
       {saved && <p className="data-status" role="status">Session changes saved.</p>}
@@ -156,51 +165,35 @@ export function SessionDetail({
       {totals.length > 0 && (
         <section className="block">
           <h2 className="block-title">Head, overall</h2>
-          <div className="chips">
-            {totals.map(t => (
-              <span key={t.emoji} className={`chip chip-count effect-tag ${moodToneClass(t.label)}`}>
-                <span aria-hidden="true">{t.emoji}</span> {t.label} <b>×{t.count}</b>
-              </span>
-            ))}
-          </div>
+          <MoodTotals totals={totals} />
         </section>
       )}
 
-      {session.puffs.slice().reverse().map((p, index) => (
+      {session.puffs.map((p, index) => (
         <section className={'block puff-block' + (editing && removed.includes(p.n) ? ' is-removed' : '')} key={p.n}>
           <div className="puff-block-header">
             <h2 className="block-title">
-              Puff {session.puffs.length - index}
+              Puff {index + 1}
               <span className="block-meta mono">
                 {fmtClock(p.startedAt)}
                 {p.endedAt ? ` · ${fmtMinutes(p.endedAt - p.startedAt)}` : ''}
               </span>
             </h2>
             {editing && <button type="button" className={'btn btn-sm ' + (removed.includes(p.n) ? 'btn-ghost' : 'btn-danger')}
-              disabled={working} aria-label={`${removed.includes(p.n) ? 'Undo deletion of' : 'Delete'} puff ${session.puffs.length - index}`}
+              disabled={working} aria-label={`${removed.includes(p.n) ? 'Undo deletion of' : 'Delete'} puff ${index + 1}`}
               onClick={() => setRemoved(ns => ns.includes(p.n) ? ns.filter(n => n !== p.n) : [...ns, p.n])}>
               {removed.includes(p.n) ? 'Undo deletion' : 'Delete puff'}
             </button>}
           </div>
-          {editing && removed.includes(p.n) ? <p className="data-copy">Puff {session.puffs.length - index} will be deleted when you save.</p> :
-            <Feed events={p.events} since={p.startedAt} order="newest" showClock emptyText="Nothing logged for this puff." />}
+          {editing && removed.includes(p.n) ? <p className="data-copy">Puff {index + 1} will be deleted when you save.</p> :
+            <Feed events={[...p.events].sort((a, b) => a.at - b.at)} since={p.startedAt} order="oldest" showClock emptyText="Nothing logged for this puff." />}
         </section>
       ))}
-      {session.puffs.length === 0 && <p className="feed-empty">No puffs in this session. Resume to start a new puff.</p>}
+      {session.puffs.length === 0 && <p className="feed-empty">No puffs in this session. {editing ? 'Resume' : 'Open Edit session and resume'} to start a new puff.</p>}
 
-      {!editing && <footer className="detail-foot">
-        {justFinished && (
-          <button type="button" className="btn btn-primary btn-xl" onClick={onNew}>
-            Start a new session
-          </button>
-        )}
-        <button
-          type="button"
-          className="link link-danger"
-          disabled={working}
-          onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}
-        >
-          {confirmDelete ? 'Tap again to delete this session for good' : 'Delete session'}
+      {justFinished && !editing && <footer className="detail-foot">
+        <button type="button" className="btn btn-primary btn-xl" onClick={onNew}>
+          Start a new session
         </button>
       </footer>}
     </div>
