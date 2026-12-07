@@ -25,13 +25,13 @@ function DeviceTracker({ auth }: { auth: AuthState }) {
   return <Tracker store={store} actions={actions} sync={<SyncBar auth={auth} />} busy={auth.busy} />
 }
 
-export function Tracker({ store, actions, sync, busy, synced = false, recovery }: {
+export function Tracker({ store, actions, sync, busy, userId, recovery }: {
   store: Store
   actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
   recovery?: ReactNode
   sync: ReactNode
   busy: boolean
-  synced?: boolean
+  userId?: string
 }) {
   const { view, navigate: setView, back } = useNavigation()
   const live = store.active
@@ -85,7 +85,7 @@ export function Tracker({ store, actions, sync, busy, synced = false, recovery }
       history()
     )
   } else if (view.name === 'settings') {
-    content = <SettingsScreen store={store} onImport={actions.importData} synced={synced} recovery={recovery} busy={busy} />
+    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} />
   } else if (view.name === 'history') {
     content = history()
   } else if (live) {
@@ -109,7 +109,7 @@ export function Tracker({ store, actions, sync, busy, synced = false, recovery }
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} lastStrain={store.sessions[0]?.strain} />
+    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} />
   }
 
   const showActionbar = view.name === 'session' && !!live

@@ -59,9 +59,11 @@ that value (or drop it) in the workflow.
 
 ## How it works
 
-1. **New session** — choose the date, search a strain, enter grams. The
-   **I got a puff** button becomes available once the form is complete; tapping it starts
-   the session and puff 1.
+1. **New session** — choose a date, search for a strain and enter grams with a
+   comma or a dot. This browser remembers your strain selection, unfinished
+   search and amount as you edit them, even before you start a session. Each
+   account and signed-out use have separate drafts. Tap **I got a puff** to
+   start the session and puff 1.
 2. **Live** — the ember shows which puff you're on and a timer since it
    started. The glow is brightest right after a puff and cools over about
    fifteen minutes. Tap mood emojis as often as you like (counts show on each

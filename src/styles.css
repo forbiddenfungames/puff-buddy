@@ -120,14 +120,12 @@ button:disabled { cursor: not-allowed; }
 /* Inputs and buttons */
 .field { display: block; margin-bottom: 22px; }
 .field-label { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 9px; }
-.field-number { font-family: var(--font-mono); font-size: 9px; font-weight: 400; color: var(--ink-3); border: 1px solid var(--line); border-radius: 50%; padding: 4px; line-height: 1; }
 .field-link { display: inline-block; margin-top: 10px; }
 .input { width: 100%; min-width: 0; background: var(--ground); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 13px 14px; color: var(--ink); font-size: 16px; }
 .input::placeholder { color: var(--ink-3); opacity: 1; }
 .input:focus { border-color: var(--hybrid); outline: none; box-shadow: 0 0 0 3px #86ba6533; }
 .input-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 14px; }
 input[type='date'].input { min-height: 49px; }
-input[type='number'].input { -moz-appearance: textfield; appearance: textfield; }
 .grams { position: relative; }
 .grams .input { padding-right: 44px; }
 .grams-unit { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-3); font-family: var(--font-mono); }

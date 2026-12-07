@@ -1,18 +1,34 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BudMascot, LeafMark } from '../components/Botanical'
 import { StrainPicker } from '../components/StrainPicker'
+import { formatGrams, parseGrams } from '../grams'
+import { loadSetupDraft, saveSetupDraft, type SetupDraft } from '../setupDraft'
 import { todayISO } from '../time'
-import type { SessionStrain } from '../types'
+import type { Session, SessionStrain } from '../types'
 import type { StartInput } from '../useStore'
 
-const PRESETS = [0.25, 0.5, 1, 1.5, 2, 3.5]
+const PRESETS = [0.25, 0.5, 1, 1.5, 2]
 
-export function SetupScreen({ onStart, lastStrain }: { onStart: (input: StartInput) => void; lastStrain?: SessionStrain }) {
+export function SetupScreen({ onStart, sessions, userId }: {
+  onStart: (input: StartInput) => void
+  sessions: readonly Session[]
+  userId?: string
+}) {
   const [date, setDate] = useState(todayISO)
-  const [strain, setStrain] = useState<SessionStrain | null>(null)
-  const [grams, setGrams] = useState('')
-  const g = parseFloat(grams)
-  const valid = !!strain && !!date && Number.isFinite(g) && g > 0
+  const [draft, setDraft] = useState(() => loadSetupDraft(userId))
+  const update = (edits: Partial<SetupDraft>) => {
+    setDraft(previous => ({ ...previous, ...edits }))
+    saveSetupDraft(edits, userId)
+  }
+  const { grams, strain: lastStrain, query } = draft
+  const strain = query === null ? lastStrain : null
+  const setStrain = (strain: SessionStrain) => update({ strain, query: null })
+  const suggestions = useMemo(() => lastStrain?.custom
+    ? [{ strain: lastStrain }, ...sessions] : sessions, [lastStrain, sessions])
+  const g = parseGrams(grams)
+  const presets = g !== null && !PRESETS.includes(g) ? [...PRESETS, g].sort((a, b) => a - b) : PRESETS
+  const valid = !!strain && !!date && g !== null
+  const invalidGrams = grams !== '' && g === null
 
   return (
     <div className="setup-layout">
@@ -41,30 +57,35 @@ export function SetupScreen({ onStart, lastStrain }: { onStart: (input: StartInp
         <p className="lede">The details now. The feels as you go.</p>
 
         <label className="field">
-          <span className="field-label"><span className="field-number" aria-hidden="true">01</span> Date</span>
+          <span className="field-label">Date</span>
           <input className="input input-mono" type="date" value={date} onChange={e => setDate(e.target.value)} required />
         </label>
 
         <div className="field">
-          <span className="field-label" id="strain-label"><span className="field-number" aria-hidden="true">02</span> Strain</span>
-          <StrainPicker value={strain} onChange={setStrain} />
+          <span className="field-label" id="strain-label">Strain</span>
+          <StrainPicker value={strain} onChange={setStrain} sessions={suggestions}
+            query={query ?? ''} onQueryChange={query => update({ query })} />
           {!strain && lastStrain && (
             <button type="button" className="link field-link" onClick={() => setStrain(lastStrain)}>
-              Same as last time: {lastStrain.name}
+              Use {lastStrain.name} again
             </button>
           )}
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="session-grams"><span className="field-number" aria-hidden="true">03</span> Total grams</label>
+          <label className="field-label" htmlFor="session-grams">Total grams</label>
           <div className="grams">
-            <input id="session-grams" className="input input-mono" type="number" inputMode="decimal" step="0.05" min="0.05" placeholder="0.5" value={grams} onChange={e => setGrams(e.target.value)} required />
+            <input
+              id="session-grams" className="input input-mono" type="text" inputMode="decimal"
+              placeholder="0.5" value={grams} onChange={e => update({ grams: e.target.value })} required
+              aria-invalid={invalidGrams} aria-describedby={invalidGrams ? 'setup-hint' : undefined}
+            />
             <span className="grams-unit">g</span>
           </div>
           <div className="grams-presets" role="group" aria-label="Common amounts">
-            {PRESETS.map(v => (
-              <button key={v} type="button" className={'preset' + (g === v ? ' is-on' : '')} aria-pressed={g === v} onClick={() => setGrams(String(v))}>
-                {v} g
+            {presets.map(v => (
+              <button key={v} type="button" className={'preset' + (g === v ? ' is-on' : '')} aria-pressed={g === v} onClick={() => update({ grams: formatGrams(v) })}>
+                {formatGrams(v)} g
               </button>
             ))}
           </div>
@@ -74,7 +95,10 @@ export function SetupScreen({ onStart, lastStrain }: { onStart: (input: StartInp
           <button type="submit" className="btn btn-primary btn-xl" disabled={!valid} aria-describedby="setup-hint">
             <LeafMark /> I got a puff <span className="button-arrow" aria-hidden="true">↗</span>
           </button>
-          <p className="hint" id="setup-hint">{valid ? 'All set. Start when you’re ready.' : 'Pick your strain and amount to get started.'}</p>
+          <p className="hint" id="setup-hint">
+            {invalidGrams ? 'Enter a positive amount, like 0.5 or 0,5.'
+              : valid ? 'All set. Start when you’re ready.' : 'Pick your strain and amount to get started.'}
+          </p>
         </div>
       </form>
     </div>

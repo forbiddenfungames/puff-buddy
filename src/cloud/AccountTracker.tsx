@@ -5,6 +5,7 @@ import type { AuthState } from './useAuth'
 import { useCloudStore } from './useCloudStore'
 
 export default function AccountTracker({ auth }: { auth: AuthState }) {
-  const cloud = useCloudStore(auth.user!.uid)
-  return <Tracker store={cloud.store} actions={cloud.actions} synced recovery={<DeviceRecovery userId={auth.user!.uid} cloud={cloud} />} sync={<SyncBar auth={auth} cloud={cloud} />} busy={cloud.busy || !cloud.ready || auth.busy} />
+  const userId = auth.user!.uid
+  const cloud = useCloudStore(userId)
+  return <Tracker store={cloud.store} actions={cloud.actions} userId={userId} recovery={<DeviceRecovery userId={userId} cloud={cloud} />} sync={<SyncBar auth={auth} cloud={cloud} />} busy={cloud.busy || !cloud.ready || auth.busy} />
 }
