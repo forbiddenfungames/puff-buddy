@@ -7,5 +7,6 @@ tsconfig.tsbuildinfo
 .env.*
 !.env.example
 .firebase/
+.playwright-mcp/
 *-debug.log
 *-debug.*.log

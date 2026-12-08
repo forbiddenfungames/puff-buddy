@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { dateStamp, downloadFile, exportJSON } from './dataio'
+import type { PrivacyOptions } from './components/PrivacySettings'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { LiveScreen } from './screens/LiveScreen'
@@ -22,14 +24,21 @@ export default function App() {
 }
 
 function DeviceTracker({ auth }: { auth: AuthState }) {
-  const { store, actions } = useStore()
-  return <Tracker store={store} actions={actions} sync={<SyncBar auth={auth} />} busy={auth.busy} />
+  const { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable } = useStore()
+  const backup = (name: string, raw: string) => downloadFile(`puff-tracker-${name}-${dateStamp()}.json`, raw, 'application/json')
+  return <Tracker key={journalKey} store={store} actions={actions} busy={auth.busy} privacy={{ clearGuest: eraseGuest }}
+    saveState={saveError ? 'failed' : undefined}
+    sync={<SyncBar auth={auth} saveError={saveError} unsaved={unsaved}
+      onBackup={() => backup('backup', exportJSON(store))}
+      onOriginal={unreadable !== null ? () => backup('original', unreadable) : undefined} />} />
 }
 
-export function Tracker({ store, actions, sync, busy, userId, recovery }: {
+export function Tracker({ store, actions, sync, busy, userId, recovery, privacy, saveState }: {
   store: Store
   actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
   recovery?: ReactNode
+  privacy: PrivacyOptions
+  saveState?: 'failed' | 'pending'
   sync: ReactNode
   busy: boolean
   userId?: string
@@ -75,6 +84,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
         key={session.id}
         session={session}
         justFinished={view.justFinished}
+        saveState={saveState}
         editing={view.editing ?? false}
         onEdit={() => setView({ ...view, editing: true })}
         onCloseEdit={() => back({ name: 'detail', id: session.id, justFinished: view.justFinished })}
@@ -92,7 +102,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
       history()
     )
   } else if (view.name === 'settings') {
-    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} />
+    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} />
   } else if (view.name === 'history') {
     content = history()
   } else if (live) {
@@ -116,7 +126,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} />
+    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} />
   }
 
   const showActionbar = view.name === 'session' && !!live

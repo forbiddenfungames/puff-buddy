@@ -129,3 +129,27 @@ test('start, finish, resume, history edits and delete update before any network 
   assert.equal(h.visible.sessions.length, 0)
   assert.equal(h.calls.length, 0)
 })
+
+test('independent notes reach Firestore even while an earlier note is offline', async () => {
+  const h = harness()
+  h.actions.addNote('one')
+  h.actions.addNote('two')
+  const both = h.visible
+  h.actions.finishSession()
+  await tick()
+  assert.deepEqual(h.calls.map(c=>c.name), ['addEvent','addEvent'])
+  h.queue.receive(both)
+  h.calls[1].resolve()
+  await tick()
+  assert.equal(h.calls.length, 2)
+  h.calls[0].resolve()
+  await tick()
+  assert.equal(h.calls[2].name, 'finish')
+})
+
+test('a stale allocation after a remote discard is guarded by expected new puff number', async () => {
+  const h = harness()
+  h.actions.anotherPuff()
+  await tick()
+  assert.equal(h.calls[0].args[3], 2)
+})

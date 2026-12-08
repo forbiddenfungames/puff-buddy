@@ -36,3 +36,7 @@ export function saveSetupDraft(edits: Partial<SetupDraft>, userId?: string) {
     // The form remains usable in memory when browser storage is unavailable.
   }
 }
+
+export function clearSetupDraft(userId?: string) {
+  localStorage.removeItem(draftKey(userId))
+}

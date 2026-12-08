@@ -1,6 +1,7 @@
 import {
-  collection, doc, getDoc, getDocs, onSnapshot, onSnapshotsInSync, runTransaction, setDoc,
-  type Firestore, type Transaction,
+  collection, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, onSnapshotsInSync, query,
+  runTransaction, setDoc, startAfter, where, writeBatch,
+  type Firestore, type QueryDocumentSnapshot, type Transaction,
 } from 'firebase/firestore'
 import { closeSession, isSession, type ImportedData } from '../dataio'
 import { endTimeError } from '../sessionTiming'
@@ -11,6 +12,9 @@ import { assembleStore, recordId, type ActiveRecord, type EventRecord, type Puff
 export interface CloudSnapshot { store: Store; pending: boolean; cached: boolean }
 
 const currentPuff = (s: SessionRecord) => s.puffNumbers ? (s.puffNumbers[s.puffNumbers.length - 1] ?? 0) : s.lastPuff
+const collections = ['sessions', 'puffs', 'events', 'state']
+const pageSize = 200
+const parent = (sessionId: string) => ({ sessionId, sessionKey: recordId(sessionId) })
 
 /** Each event has its own document, so offline edits cannot replace other events. */
 export class SessionRepository {
@@ -22,11 +26,80 @@ export class SessionRepository {
   private event(id: string, n: number, eventId: string) { return doc(this.group('events'), recordId(id, n, eventId)) }
   private active() { return doc(this.group('state'), 'active') }
 
+  // The parent has already been sealed against late writes. Always read the
+  // server, never a possibly incomplete offline cache, before claiming erasure.
+  private async purge(name: string, id?: string, removed?: Set<number>) {
+    let cursor: QueryDocumentSnapshot | undefined
+    do {
+      const page = await getDocsFromServer(query(this.group(name),
+        ...(id === undefined ? [] : [where('sessionId', '==', id)]),
+        ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)))
+      const batch = writeBatch(this.db)
+      let changed = false
+      for (const row of page.docs) {
+        if (removed && !removed.has(row.get(name === 'puffs' ? 'n' : 'puff'))) continue
+        batch.delete(row.ref)
+        changed = true
+      }
+      if (changed) await batch.commit()
+      cursor = page.size === pageSize ? page.docs[page.size - 1] : undefined
+    } while (cursor)
+  }
+
+  private async purgeChildren(id: string, removed?: Set<number>) {
+    await this.purge('events', id, removed)
+    await this.purge('puffs', id, removed)
+  }
+
+  async eraseAccountData() {
+    // Keep only this UID marker. Other tabs can retain a valid token even
+    // after Auth deletion. Repeating this write and every batch is safe.
+    // Starting deletion must require a live connection. A queued marker
+    // must never activate on a later sign-in after the user has left.
+    await runTransaction(this.db, async tx => {
+      tx.set(doc(this.db, 'erasedAccounts', this.userId), { erased: true })
+    })
+    for (const name of collections) await this.purge(name)
+  }
+
+  // Use only the first complete, acknowledged subscription. This avoids
+  // another history read on every login and resumes interrupted purges.
+  private async cleanupDeletedData(rows: Map<string, QueryDocumentSnapshot[]>) {
+    const parents = new Map<string, SessionRecord>()
+    let batch = writeBatch(this.db), writes = 0
+    for (const name of ['sessions', 'puffs', 'events']) {
+      for (const row of rows.get(name)!) {
+        const data = row.data()
+        if (name === 'sessions') {
+          parents.set(data.id, data as SessionRecord)
+          if (!data.deleted || Object.keys(data).length === 2) continue
+          batch.set(row.ref, { id: data.id, deleted: true })
+        } else {
+          const s = parents.get(data.sessionId)
+          const n = name === 'events' ? data.puff : data.n
+          if (s && (s.deleted || (n <= s.lastPuff && s.puffNumbers && !s.puffNumbers.includes(n)))) {
+            batch.delete(row.ref)
+          } else if (name === 'events' && data.deleted && data.event) {
+            batch.set(row.ref, { sessionId: data.sessionId, puff: n, deleted: true })
+          } else continue
+        }
+        if (++writes === pageSize) {
+          await batch.commit()
+          batch = writeBatch(this.db)
+          writes = 0
+        }
+      }
+    }
+    if (writes) await batch.commit()
+  }
+
   subscribe(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void) {
     const data: Record<string, unknown[]> = {}
+    let initial: Map<string, QueryDocumentSnapshot[]> | undefined = new Map()
     const metadata = new Map<string, { pending: boolean; cached: boolean }>()
-    const stop = ['sessions', 'puffs', 'events', 'state'].map(name => onSnapshot(
+    const stop = collections.map(name => onSnapshot(
       this.group(name), { includeMetadataChanges: true }, snapshot => {
+        initial?.set(name, snapshot.docs)
         data[name] = snapshot.docs.map(d => d.data())
         metadata.set(name, { pending: snapshot.metadata.hasPendingWrites, cached: snapshot.metadata.fromCache })
       }, error,
@@ -35,10 +108,16 @@ export class SessionRepository {
     // unmounting the live form (and losing its draft note) between puff snapshots.
     stop.push(onSnapshotsInSync(this.db, () => {
       if (metadata.size !== 4) return
+      const pending = [...metadata.values()].some(m => m.pending)
+      const cached = [...metadata.values()].some(m => m.cached)
+      if (initial && !pending && !cached) {
+        const rows = initial
+        initial = undefined
+        void this.cleanupDeletedData(rows).catch(error)
+      }
       next({
         store: assembleStore(data.sessions as SessionRecord[], data.puffs as PuffRecord[], data.events as EventRecord[], (data.state[0] as ActiveRecord) ?? { sessionId: null }),
-        pending: [...metadata.values()].some(m => m.pending),
-        cached: [...metadata.values()].some(m => m.cached),
+        pending, cached,
       })
     }))
     return () => stop.forEach(unsubscribe => unsubscribe())
@@ -54,22 +133,34 @@ export class SessionRepository {
     return s
   }
 
+  private async editPuffList<T>(edit: (tx: Transaction) => Promise<T>) {
+    // Rules can reject the stale retained list before Firestore reports the
+    // transaction conflict. Re-read it once to merge simultaneous changes.
+    try { return await runTransaction(this.db, edit) }
+    catch (error) {
+      if ((error as { code?: string })?.code !== 'permission-denied') throw error
+      return runTransaction(this.db, edit)
+    }
+  }
+
   async start(session: Session) {
     await runTransaction(this.db, async tx => {
       const state = await tx.get(this.active())
       if (state.data()?.sessionId) throw new Error('You already have an active session on another device. Open Live to continue it.')
       const { puffs, ...s } = session
       tx.set(this.session(s.id), { ...s, endedAt: null, lastPuff: 1, deleted: false })
-      tx.set(this.puff(s.id, 1), { sessionId: s.id, n: 1, startedAt: puffs[0].startedAt, endedAt: null })
+      tx.set(this.puff(s.id, 1), { ...parent(s.id), n: 1, startedAt: puffs[0].startedAt, endedAt: null })
       tx.set(this.active(), { sessionId: s.id })
     })
   }
 
-  async another(id: string, expectedPuff: number, now: number) {
-    await runTransaction(this.db, async tx => {
+  async another(id: string, expectedPuff: number, now: number, expectedNext?: number) {
+    await this.editPuffList(async tx => {
       const s = await this.current(tx, id, expectedPuff)
-      tx.update(this.puff(id, currentPuff(s)), { endedAt: now })
-      tx.set(this.puff(id, s.lastPuff + 1), { sessionId: id, n: s.lastPuff + 1, startedAt: now, endedAt: null })
+      if (expectedNext !== undefined && s.lastPuff + 1 !== expectedNext)
+        throw new Error('Another device changed the puff list. Wait for sync, then try again.')
+      tx.update(this.puff(id, currentPuff(s)), { ...parent(id), endedAt: now })
+      tx.set(this.puff(id, s.lastPuff + 1), { ...parent(id), n: s.lastPuff + 1, startedAt: now, endedAt: null })
       tx.update(this.session(id), { lastPuff: s.lastPuff + 1, ...(s.puffNumbers ? { puffNumbers: [...s.puffNumbers, s.lastPuff + 1] } : {}) })
     })
   }
@@ -80,7 +171,7 @@ export class SessionRepository {
       const puff = await tx.get(this.puff(id, currentPuff(s)))
       const error = endTimeError(endedAt, Math.max(s.startedAt, puff.data()!.startedAt), Date.now())
       if (error) throw new Error(error)
-      tx.update(this.puff(id, currentPuff(s)), { endedAt })
+      tx.update(this.puff(id, currentPuff(s)), { ...parent(id), endedAt })
       tx.update(this.session(id), { endedAt })
       tx.set(this.active(), { sessionId: null })
     })
@@ -95,63 +186,68 @@ export class SessionRepository {
       const last = currentPuff(s)
       if (last) {
         tx.update(this.session(id), { endedAt: null })
-        tx.update(this.puff(id, last), { endedAt: null })
+        tx.update(this.puff(id, last), { ...parent(id), endedAt: null })
       } else {
         const n = s.lastPuff + 1
         tx.update(this.session(id), { endedAt: null, lastPuff: n, puffNumbers: [n] })
-        tx.set(this.puff(id, n), { sessionId: id, n, startedAt: Date.now(), endedAt: null })
+        tx.set(this.puff(id, n), { ...parent(id), n, startedAt: Date.now(), endedAt: null })
       }
       tx.set(this.active(), { sessionId: id })
     })
   }
 
   async removePuffs(id: string, numbers: number[]) {
-    await runTransaction(this.db, async tx => {
+    const removed = await this.editPuffList(async tx => {
       const [state, snapshot] = await Promise.all([tx.get(this.active()), tx.get(this.session(id))])
       const s = snapshot.data() as SessionRecord | undefined
       if (!s || s.deleted) throw new Error('This session was deleted on another device.')
       if (state.data()?.sessionId === id || s.endedAt === null)
         throw new Error('This session is active on another device. End it before editing it.')
-      const removed = new Set(numbers)
+      const removed = new Set(numbers.filter(n => n > 0 && n <= s.lastPuff))
       const retained = s.puffNumbers ?? Array.from({ length: s.lastPuff }, (_, i) => i + 1)
       // Keep stable identities so late offline notes and stale imports cannot
       // attach to a different puff or restore a puff removed by an edit.
       tx.update(this.session(id), { puffNumbers: retained.filter(n => !removed.has(n)) })
+      return removed
     })
+    if (removed.size) await this.purgeChildren(id, removed)
   }
 
   async discardPuff(id: string, n: number) {
-    await runTransaction(this.db, async tx => {
+    await this.editPuffList(async tx => {
       const s = await this.current(tx, id)
       const retained = s.puffNumbers ?? Array.from({ length: s.lastPuff }, (_, i) => i + 1)
       if (!retained.includes(n)) throw new Error('This puff has already been discarded.')
       if (retained.length === 1) throw new Error('Keep at least one puff in an active session. Finish the session to delete it from History.')
       const puffNumbers = retained.filter(number => number !== n)
       if (currentPuff(s) === n) {
-        tx.update(this.puff(id, puffNumbers[puffNumbers.length - 1]), { endedAt: null })
+        tx.update(this.puff(id, puffNumbers[puffNumbers.length - 1]), { ...parent(id), endedAt: null })
       }
       // The retained list also excludes late offline notes and stale imports.
       tx.update(this.session(id), { puffNumbers })
     })
+    await this.purgeChildren(id, new Set([n]))
   }
 
   async removeSession(id: string) {
-    await runTransaction(this.db, async tx => {
+    const sealed = await runTransaction(this.db, async tx => {
       const [state, snapshot] = await Promise.all([tx.get(this.active()), tx.get(this.session(id))])
-      if (!snapshot.exists()) return
+      if (!snapshot.exists()) return false
       if (state.data()?.sessionId === id)
         throw new Error('This session is active on another device. End it before deleting it.')
       // A tombstone prevents a stale device or repeated import from restoring it.
-      tx.update(this.session(id), { deleted: true })
+      tx.set(this.session(id), { id, deleted: true })
+      return true
     })
+    if (sealed) await this.purgeChildren(id)
   }
 
   addEvent(id: string, puff: number, event: PuffEvent) {
-    return setDoc(this.event(id, puff, event.id), { sessionId: id, puff, event, deleted: false } satisfies EventRecord)
+    return setDoc(this.event(id, puff, event.id), { ...parent(id), puff, event, deleted: false } satisfies EventRecord)
   }
 
   removeEvent(id: string, puff: number, eventId: string) {
-    return setDoc(this.event(id, puff, eventId), { deleted: true }, { merge: true })
+    return setDoc(this.event(id, puff, eventId), { sessionId: id, puff, deleted: true } satisfies EventRecord)
   }
 
   /** Retry-safe migration. Existing lifecycle state and deleted records always win. */
@@ -199,7 +295,7 @@ export class SessionRepository {
           const s = session.data() as SessionRecord
           if (s.deleted || p.n > s.lastPuff || (s.puffNumbers && !s.puffNumbers.includes(p.n)) || existing.exists()) return
           tx.set(this.puff(original.id, p.n), {
-            sessionId: original.id, n: p.n, startedAt: p.startedAt,
+            ...parent(original.id), n: p.n, startedAt: p.startedAt,
             endedAt: s.endedAt === null && p.n === currentPuff(s) ? null : (p.endedAt ?? s.endedAt ?? p.startedAt),
           })
         })
@@ -208,7 +304,7 @@ export class SessionRepository {
             const [existing, session] = await Promise.all([tx.get(this.event(original.id, p.n, event.id)), tx.get(this.session(original.id))])
             const s = session.data() as SessionRecord
             if (s.deleted || p.n > s.lastPuff || (s.puffNumbers && !s.puffNumbers.includes(p.n)) || existing.exists()) return
-            tx.set(this.event(original.id, p.n, event.id), { sessionId: original.id, puff: p.n, event, deleted: false })
+            tx.set(this.event(original.id, p.n, event.id), { ...parent(original.id), puff: p.n, event, deleted: false })
           })
         }
       }

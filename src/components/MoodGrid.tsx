@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { uid } from '../useStore'
 import { MOODS, type Mood } from '../moods'
+import { MAX_NOTE_LENGTH } from '../dataio'
 
 export function MoodGrid({ onTap, onNote }: { onTap: (m: Mood, groupId: string) => void; onNote: (text: string, groupId: string) => void }) {
   const [tone, setTone] = useState<Mood['tone'] | null>(null)
@@ -97,6 +98,7 @@ export function MoodGrid({ onTap, onNote }: { onTap: (m: Mood, groupId: string) 
           <div className="mood-dialog-note">
             <label className="field-label" htmlFor={`${id}-note`}>Add a note <span>(optional)</span></label>
             <textarea id={`${id}-note`} className="input" rows={2}
+              maxLength={MAX_NOTE_LENGTH}
               placeholder="Anything else about how you feel?"
               value={note} onChange={event => setNote(event.target.value)} />
           </div>

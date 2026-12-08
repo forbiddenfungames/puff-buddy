@@ -17,6 +17,7 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
     if (!s || !allowed(false)) return
     const n = s.puffs[s.puffs.length - 1].n
     queue.enqueue({
+      independentEvent: !!event,
       apply: store => update(store, s.id, session => ({ ...session, puffs: session.puffs.map(p => p.n !== n ? p : {
         ...p, events: [...p.events.filter(e => e.id !== id), ...(event ? [event] : [])],
       }) })),
@@ -55,7 +56,7 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
           { n, startedAt: now, events: [] },
         ] })),
         confirmed: store => sessionIn(store, s.id)?.puffs.some(p => p.n === n && p.startedAt === now) ?? false,
-        save: () => repository.another(s.id, previous, now),
+        save: () => repository.another(s.id, previous, now, n),
       })
     },
     finishSession(endedAt?: number) {

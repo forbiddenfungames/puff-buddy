@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImportedData } from '../dataio'
 import { syncError } from './firebase'
-import { db } from './database'
+import { databaseForUser } from './database'
 import { emptyStore } from './model'
 import { migrateDevice } from './migration'
-import { deviceCopies } from './deviceRecovery'
+import type { DeviceCopy } from './deviceRecovery'
 import { SessionRepository, type CloudSnapshot } from './repository'
 import { OptimisticQueue } from './optimisticQueue'
 import { optimisticActions } from './optimisticActions'
 
 export function useCloudStore(userId: string) {
-  const repository = useMemo(() => new SessionRepository(db!, userId), [userId])
+  const repository = useMemo(() => new SessionRepository(databaseForUser(userId), userId), [userId])
   const [snapshot, setSnapshot] = useState<CloudSnapshot>({ store: emptyStore(), pending: false, cached: true })
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -24,7 +24,7 @@ export function useCloudStore(userId: string) {
   const mutations = useMemo(() => new OptimisticQueue(emptyStore(), (next, saving) => {
     if (mounted.current) { setStore(next); setPending(saving) }
   }, e => {
-    if (mounted.current) setError('Changes could not be saved. Unsaved actions were rolled back; please try again. ' + syncError(e))
+    if (mounted.current) setError('Sync was interrupted. Some changes may already be saved. Choose Retry sync to check the latest data and finish any interrupted cleanup. ' + syncError(e))
   }), [repository])
 
   useEffect(() => {
@@ -53,37 +53,30 @@ export function useCloudStore(userId: string) {
     return () => { cancelled = true; stop() }
   }, [repository, mutations, retry])
 
-  useEffect(() => {
-    let cancelled = false
-    working.current = true; setBusy(true)
-    migrateDevice(repository, userId).then(message => {
-      if (!cancelled && message) setNotice(message)
-    }).catch(e => { if (!cancelled) setError('Your device history has not finished uploading. ' + syncError(e)) }).finally(() => {
-      if (!cancelled) { working.current = false; setBusy(false) }
-    })
-    return () => { cancelled = true }
-  }, [repository, userId, retry])
-
   const perform = useCallback(async <T,>(operation: () => Promise<T>): Promise<T | undefined> => {
     if (working.current) return undefined
-    if (mutations.pending) { setError('Wait for pending changes to sync before importing or restoring history.'); return undefined }
+    if (mutations.pending || snapshot.pending) { setError('Wait for pending changes to sync before continuing.'); return undefined }
     if (!navigator.onLine) {
-      setError('Connect to start, change, or end a shared session. You can still add moods and notes to the current puff while offline.')
+      setError('Connect to the internet to continue.')
       return undefined
     }
-    working.current = true; setBusy(true); setError('')
+    working.current = true; setBusy(true); setError(''); setNotice('')
     try { return await operation() }
     catch (e) { if (mounted.current) setError(syncError(e)); return undefined }
     finally { working.current = false; if (mounted.current) setBusy(false) }
-  }, [mutations])
+  }, [mutations, snapshot.pending])
 
-  const restoreDeviceCopy = async (key: string) => {
-    const result = await perform(async () => {
-      const saved = deviceCopies(userId).find(c => c.kind === 'backup' && c.key === key)
-      if (!saved?.data) throw new Error('This recovery copy could not be read. Download it to keep it for recovery.')
-      return repository.importData(saved.data, false)
+  const uploadDeviceCopy = async (copy: DeviceCopy) => {
+    const message = await perform(() => migrateDevice(repository, userId, copy))
+    if (message && mounted.current) setNotice(message)
+  }
+
+  const eraseAccountData = async () => {
+    const erased = await perform(async () => {
+      await repository.eraseAccountData()
+      return true
     })
-    if (result) setNotice(`Recovery checked: ${result.added} session${result.added === 1 ? '' : 's'} added. Existing sessions and intentional deletions were kept. Your device backup is still available.`)
+    return erased === true
   }
 
   const actions = useMemo(() => ({
@@ -106,7 +99,7 @@ export function useCloudStore(userId: string) {
   return {
     store, actions, ready, busy, error, notice,
     pending: snapshot.pending || pending, cached: snapshot.cached,
-    retry: () => setRetry(n => n + 1), restoreDeviceCopy,
+    retry: () => setRetry(n => n + 1), uploadDeviceCopy, eraseAccountData,
   }
 }
 

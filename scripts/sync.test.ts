@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { initializeTestEnvironment, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, disableNetwork, doc, enableNetwork, getDocs, setDoc, type Firestore } from 'firebase/firestore'
+import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, onSnapshot, setDoc, writeBatch, type Firestore, type QuerySnapshot } from 'firebase/firestore'
 import { SessionRepository } from '../src/cloud/repository'
 import { migrateDevice } from '../src/cloud/migration'
 import { recordId } from '../src/cloud/model'
@@ -19,6 +19,9 @@ const session = (id = 'session-a'): Session => ({
   startedAt: 1000, puffs: [{ n: 1, startedAt: 1000, events: [] }],
 })
 const note = (id: string) => ({ id, at: 1100, kind: 'note' as const, text: id })
+const authenticated = (uid: string, ageSeconds = 0) => env.authenticatedContext(uid, {
+  auth_time: Math.floor(Date.now() / 1000) - ageSeconds,
+}).firestore() as unknown as Firestore
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -28,8 +31,8 @@ before(async () => {
 })
 beforeEach(async () => {
   await env.clearFirestore()
-  dbA = env.authenticatedContext('alice').firestore() as unknown as Firestore
-  dbB = env.authenticatedContext('alice').firestore() as unknown as Firestore
+  dbA = authenticated('alice')
+  dbB = authenticated('alice')
   a = new SessionRepository(dbA, 'alice'); b = new SessionRepository(dbB, 'alice')
 })
 after(async () => { await env?.cleanup() })
@@ -170,7 +173,7 @@ test('editing removes chosen puffs without moving notes or restoring them from a
   const backup = await a.read()
   await b.removePuffs('session-a', [2])
   await a.importData(backup, false)
-  await a.addEvent('session-a', 2, note('late-offline-note'))
+  await assertFails(a.addEvent('session-a', 2, note('late-offline-note')))
   const edited = (await b.read()).sessions[0]
   assert.deepEqual(edited.puffs.map(p => p.n), [1, 3])
   assert.deepEqual(edited.puffs.flatMap(p => p.events.map(e => e.id)), ['keep-first', 'keep-last'])
@@ -219,7 +222,7 @@ test('discarding the active puff reopens the previous one and never restores dis
     assert.equal(lostActive, false)
   } finally { stop() }
   await b.importData(backup, true)
-  await b.addEvent('session-a', 2, note('late-offline-note'))
+  await assertFails(b.addEvent('session-a', 2, note('late-offline-note')))
   const active = (await a.read()).active!
   const kept = backup.active!.puffs[0]
   assert.deepEqual(active.puffs, [{ n: kept.n, startedAt: kept.startedAt, events: kept.events }])
@@ -273,7 +276,7 @@ test('concurrent puff deletions merge; removing the last puff does not reuse its
   await b.resume('session-a')
   assert.equal((await a.read()).active?.puffs[0].endedAt, undefined)
   await a.another('session-a', 1, 5000)
-  await b.addEvent('session-a', 3, note('stale-last-puff'))
+  await assertFails(b.addEvent('session-a', 3, note('stale-last-puff')))
   const active = (await a.read()).active!
   assert.deepEqual(active.puffs.map(p => p.n), [1, 4])
   assert.deepEqual(active.puffs.flatMap(p => p.events), [])
@@ -377,6 +380,8 @@ test('diverging device puff timelines are preserved as a separate history entry'
 test('device data is retained on failed migration and cannot migrate to a different account', async () => {
   const storage = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    get length() { return storage.size },
+    key: (i: number) => [...storage.keys()][i] ?? null,
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
     removeItem: (key: string) => storage.delete(key),
@@ -384,36 +389,208 @@ test('device data is retained on failed migration and cannot migrate to a differ
   const original = JSON.stringify({ version: 1, sessions: [], active: session() })
   storage.set('puff-tracker.v1', original)
   const failing = { importData: async () => { throw new Error('network failure') } } as unknown as SessionRepository
-  await assert.rejects(migrateDevice(failing, 'alice'), /network failure/)
-  assert.equal(storage.get('puff-tracker.v1'), original)
-  assert.equal(await migrateDevice(failing, 'bob'), '')
-  assert.equal(storage.get('puff-tracker.v1'), original)
-  await migrateDevice(a, 'alice')
+  await assert.rejects(migrateDevice(failing, 'alice', deviceCopies('alice')[0]), /network failure/)
   assert.equal(storage.has('puff-tracker.v1'), false)
-  assert.equal(storage.get('puff-tracker.v1.backup.alice'), original)
+  const pending = deviceCopies('alice')[0]
+  assert.equal(pending.raw, original)
+  assert.equal(pending.kind, 'pending')
+  assert.deepEqual(deviceCopies('bob'), [])
+  await assert.rejects(migrateDevice(failing, 'bob', pending), /changed/)
+  await migrateDevice(a, 'alice', pending)
+  assert.equal(storage.size, 0)
   assert.equal((await a.read()).active?.id, 'session-a')
 })
 
-test('security rules isolate every collection and deny signed-out access', async () => {
+test('security rules deny valid foreign reads, writes and deletes in every collection', async () => {
   await a.start(session())
-  const bob = env.authenticatedContext('bob').firestore() as unknown as Firestore
+  await a.addEvent('session-a', 1, note('valid'))
+  const bob = authenticated('bob')
   const guest = env.unauthenticatedContext().firestore() as unknown as Firestore
   for (const name of ['sessions', 'puffs', 'events', 'state']) {
+    const [existing] = (await getDocs(collection(dbA, 'users/alice', name))).docs
+    assert.ok(existing)
+    if (name === 'state') assert.equal(existing.id, 'active')
+    await setDoc(existing.ref, existing.data())
     for (const attacker of [bob, guest]) {
       await assertFails(getDocs(collection(attacker, 'users/alice', name)))
-      await assertFails(setDoc(doc(attacker, 'users/alice', name, 'attack'), { sessionId: null }))
+      const target = doc(attacker, existing.ref.path)
+      await assertFails(getDoc(target))
+      await assertFails(setDoc(target, existing.data()))
+      await assertFails(deleteDoc(target))
     }
   }
+  for (const attacker of [bob, guest]) await assertFails(setDoc(doc(attacker, 'erasedAccounts/alice'), { erased: true }))
   assert.deepEqual(await new SessionRepository(bob, 'bob').read(), { version: 1, active: null, sessions: [] })
   await assertFails(setDoc(doc(dbA, 'unexpected/path'), { hello: 'world' }))
   await assertFails(setDoc(doc(dbA, 'users/alice/events/bad'), { event: 'malformed' }))
 })
 
+test('deletions erase each payload and block direct rewrites, legacy writes and stale imports', async () => {
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('private'))
+  const event = doc(dbA, 'users/alice/events', recordId('session-a', 1, 'private'))
+  const oldEvent = (await getDoc(event)).data()!
+  const backup = await a.read()
+  await a.removeEvent('session-a', 1, 'private')
+  await a.removeEvent('session-a', 1, 'private')
+  assert.deepEqual((await getDoc(event)).data(), { sessionId: 'session-a', puff: 1, deleted: true })
+  await assertFails(setDoc(event, oldEvent))
+  await a.importData(backup, true)
+  assert.equal((await a.read()).active!.puffs[0].events.length, 0)
+  await a.another('session-a', 1, 2000)
+  await a.addEvent('session-a', 2, note('keep'))
+  await a.discardPuff('session-a', 1)
+  assert.equal((await getDoc(event)).exists(), false)
+  assert.equal((await getDoc(doc(dbA, 'users/alice/puffs', recordId('session-a', 1)))).exists(), false)
+  await assertFails(setDoc(event, oldEvent))
+  await assertFails(setDoc(event, { sessionId: 'session-a', puff: 1, event: note('private'), deleted: false }))
+  const sessionDoc = doc(dbA, 'users/alice/sessions', recordId('session-a'))
+  const original = (await getDoc(sessionDoc)).data()!
+  await a.finish('session-a', 2, 3000)
+  await a.removeSession('session-a')
+  await a.removeSession('session-a')
+  assert.deepEqual((await getDoc(sessionDoc)).data(), { id: 'session-a', deleted: true })
+  await assertFails(setDoc(sessionDoc, original))
+  await assertFails(b.addEvent('session-a', 2, note('late')))
+  await a.importData(backup, true)
+  for (const name of ['puffs', 'events']) assert.equal((await getDocs(collection(dbB, 'users/alice', name))).size, 0)
+})
+
+test('an offline event cannot reappear after its puff is removed on another device', async () => {
+  await a.start(session())
+  await a.another('session-a', 1, 2000)
+  await b.read()
+  await disableNetwork(dbB)
+  const rejected = assertFails(b.addEvent('session-a', 2, note('offline')))
+  try { await a.discardPuff('session-a', 2) } finally { await enableNetwork(dbB) }
+  await rejected
+  assert.equal((await getDocs(collection(dbA, 'users/alice/events'))).size, 0)
+})
+
+test('edited puffs lose all stored events while retained puffs and other sessions stay intact', async () => {
+  await a.start(session('kept'))
+  await a.addEvent('kept', 1, note('other'))
+  await a.finish('kept', 1, 2000)
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('erase'))
+  await a.another('session-a', 1, 2000)
+  await a.addEvent('session-a', 2, note('keep'))
+  await a.finish('session-a', 2, 3000)
+  await a.removePuffs('session-a', [1])
+  await a.removePuffs('session-a', [1])
+  for (const name of ['puffs', 'events']) assert.equal((await getDocs(collection(dbB, 'users/alice', name))).size, 2)
+  await a.removeSession('session-a')
+  assert.equal((await b.read()).sessions[0].puffs[0].events[0].id, 'other')
+})
+
+test('a stale device cannot allocate an unexpected puff after another device adds and discards one', async () => {
+  await a.start(session())
+  await b.another('session-a', 1, 2000)
+  await b.discardPuff('session-a', 2)
+  await assert.rejects(a.another('session-a', 1, 3000, 2), /another device/i)
+  assert.deepEqual((await b.read()).active!.puffs.map(p => p.n), [1])
+  await a.another('session-a', 1, 3000, 3)
+})
+
+test('only a recently authenticated owner may start or retry an account wipe', async () => {
+  await a.start(session())
+  const stale = authenticated('alice', 301)
+  const future = authenticated('alice', -120)
+  const seal = (db: Firestore) => setDoc(doc(db, 'erasedAccounts/alice'), { erased: true })
+  await assertFails(seal(stale))
+  await assertFails(seal(future))
+  await assertFails(seal(authenticated('bob')))
+  await b.addEvent('session-a', 1, note('still-writable'))
+  await seal(authenticated('alice', 240))
+  await assertFails(seal(stale))
+  await assertFails(seal(future))
+  await assertFails(setDoc(doc(dbA, 'erasedAccounts/alice'), { erased: false }))
+  await seal(dbA)
+  await assertFails(b.addEvent('session-a', 1, note('blocked')))
+})
+
+test('account erasure clears all batches, can retry after interruption and blocks stale credentials', async () => {
+  const bob = new SessionRepository(authenticated('bob'), 'bob')
+  await bob.start(session('other'))
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('erase'))
+  const backup = await b.read()
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    for (let group = 0; group < 3; group++) {
+      const batch = writeBatch(db)
+      for (let i = 0; i < 180; i++) batch.set(doc(db, 'users/alice/events', group + '-' + i), { event: note('legacy') })
+      await batch.commit()
+    }
+  })
+  await setDoc(doc(dbA, 'erasedAccounts/alice'), { erased: true })
+  await assertFails(b.addEvent('session-a', 1, note('stale')))
+  await a.eraseAccountData()
+  await a.eraseAccountData()
+  for (const name of ['sessions', 'puffs', 'events', 'state']) assert.equal((await getDocs(collection(dbB, 'users/alice', name))).size, 0)
+  await assertFails(b.start(session('stale')))
+  await assertFails(b.importData(backup, true))
+  await assertFails(deleteDoc(doc(dbA, 'erasedAccounts/alice')))
+  assert.equal((await bob.read()).active?.id, 'other')
+  await bob.eraseAccountData()
+  await assertFails(bob.start(session('no-recreation')))
+})
+
+// Observe the raw records from a different client. A filtered application
+// snapshot alone cannot tell us whether the private payload has been erased.
+async function waitForCleanup(name: string, clean: (rows: QuerySnapshot) => boolean) {
+  let stopApp = () => {}, stopObserver = () => {}
+  try {
+    await new Promise<void>((resolve, reject) => {
+      stopObserver = onSnapshot(collection(dbA, 'users/alice', name), { includeMetadataChanges: true }, rows => {
+        if (!rows.metadata.fromCache && !rows.metadata.hasPendingWrites && clean(rows)) resolve()
+      }, reject)
+      stopApp = b.subscribe(() => {}, reject)
+    })
+  } finally { stopObserver(); stopApp() }
+}
+
+test('many old deletions are scrubbed in bounded batches and account deletion removes their markers', async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    for (let i = 0; i < 215; i++) {
+      const id = 'old-' + i
+      batch.set(doc(db, 'users/alice/sessions', recordId(id)), { id, deleted: true, grams: 1 })
+    }
+    await batch.commit()
+  })
+  await waitForCleanup('sessions', rows => rows.size === 215 && rows.docs.every(d => d.data().grams === undefined))
+  await a.eraseAccountData()
+  assert.equal((await getDocs(collection(dbB, 'users/alice/sessions'))).size, 0)
+})
+
+test('a fresh server subscription scrubs old soft deletes and interrupted purges, preserving live data', async () => {
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('keep'))
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'users/alice/events', recordId('session-a', 1, 'removed')), { sessionId: 'session-a', puff: 1, deleted: true, event: note('removed') })
+    batch.update(doc(db, 'users/alice/sessions', recordId('session-a')), { lastPuff: 2, puffNumbers: [1] })
+    batch.set(doc(db, 'users/alice/puffs', recordId('session-a', 2)), { sessionId: 'session-a', n: 2, startedAt: 2000, endedAt: null })
+    for (const id of ['legacy', 'interrupted']) {
+      batch.set(doc(db, 'users/alice/sessions', recordId(id)), { id, deleted: true, ...(id === 'legacy' ? { strain: { name: 'erase' } } : {}) })
+      batch.set(doc(db, 'users/alice/events', recordId(id, 1, 'old')), { sessionId: id, puff: 1, deleted: false, event: note('old') })
+    }
+    await batch.commit()
+  })
+  await waitForCleanup('events', rows => rows.size === 2 && rows.docs.some(d => d.data().deleted && !d.data().event))
+  assert.equal((await getDocs(collection(dbA, 'users/alice/puffs'))).size, 1)
+  assert.deepEqual((await getDoc(doc(dbA, 'users/alice/sessions', recordId('legacy')))).data(), { id: 'legacy', deleted: true })
+  assert.deepEqual((await a.read()).active!.puffs[0].events.map(e => e.id), ['keep'])
+})
+
 test('the old production rules reproduce the phone failure; updating rules and retrying recovers both sessions', async () => {
   const currentRules = await readFile('firestore.rules', 'utf8')
-  // The rules observed in production before the September 12 repair.
+  // Reproduce the historical rejection of puffNumbers using the current rule set.
   const oldRules = currentRules.replace(", 'puffNumbers'", '')
-    .replace('request.resource.data.lastPuff >= 0', 'request.resource.data.lastPuff > 0')
+    .replace('s.lastPuff >= 0', 's.lastPuff > 0')
     .replace(/^.*&& \(!\('puffNumbers'.*\r?\n/m, '')
   assert.notEqual(oldRules, currentRules)
   const projectId = 'demo-puff-tracker-phone-recovery'
@@ -436,17 +613,19 @@ test('the old production rules reproduce the phone failure; updating rules and r
   try {
     await oldEnv.clearFirestore()
     const denied = new SessionRepository(oldEnv.authenticatedContext('alice').firestore() as unknown as Firestore, 'alice')
-    await assert.rejects(migrateDevice(denied, 'alice'), (e: { code?: string }) => e.code === 'permission-denied')
-    assert.equal(storage.get('puff-tracker.v1'), original)
+    await assert.rejects(migrateDevice(denied, 'alice', deviceCopies('alice')[0]), (e: { code?: string }) => e.code === 'permission-denied')
+    assert.equal(storage.has('puff-tracker.v1'), false)
+    assert.equal(deviceCopies('alice')[0].raw, original)
     assert.equal(deviceCopies('alice')[0].data?.sessions.length, 2)
     assert.equal((await denied.read()).sessions.length, 0)
     await oldEnv.cleanup()
     oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: currentRules, host: '127.0.0.1', port: 8080 } })
     const repaired = new SessionRepository(oldEnv.authenticatedContext('alice').firestore() as unknown as Firestore, 'alice')
-    await migrateDevice(repaired, 'alice')
-    await migrateDevice(repaired, 'alice')
+    const pending = deviceCopies('alice')[0]
+    await migrateDevice(repaired, 'alice', pending)
+    await assert.rejects(migrateDevice(repaired, 'alice', pending), /changed/)
     assert.deepEqual((await repaired.read()).sessions, sessions)
     assert.equal(storage.has('puff-tracker.v1'), false)
-    assert.equal(storage.get('puff-tracker.v1.backup.alice'), original)
+    assert.equal(storage.size, 0)
   } finally { await oldEnv.cleanup() }
 })

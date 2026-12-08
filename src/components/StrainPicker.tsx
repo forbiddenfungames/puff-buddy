@@ -3,6 +3,7 @@ import { findExact, getStrainSuggestions, loadStrains } from '../strains'
 import { compareMoods, moodToneClass } from '../moods'
 import { TYPE_LABEL, type Session, type SessionStrain, type Strain } from '../types'
 import { LeaflyLink } from './LeaflyLink'
+import { MAX_STRAIN_LENGTH } from '../dataio'
 
 export function StrainPicker({
   value,
@@ -126,6 +127,7 @@ export function StrainPicker({
         ref={inputRef}
         className="input"
         type="text"
+        maxLength={MAX_STRAIN_LENGTH}
         placeholder={all ? `Search ${all.length.toLocaleString()} Leafly strains` : 'Loading strains…'}
         value={q}
         onChange={e => {

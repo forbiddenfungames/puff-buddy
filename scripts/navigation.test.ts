@@ -7,6 +7,7 @@ function browserHistory(start = 'https://example.com/puff-tracker/?test=1') {
   const entries = [{ url: 'https://outside.example/', state: null as unknown }, { url: start, state: null as unknown }]
   let index = 1
   const browser = {
+    filters: new Map<string, string>(),
     get location() { return new URL(entries[index].url) as unknown as Location },
     history: {
       get state() { return entries[index].state },
@@ -69,27 +70,56 @@ test('History statistics survives reload and Back without taking over a session 
   assert.deepEqual(parseView('#/history/statistics'), { name: 'detail', id: 'statistics' })
 })
 
-test('a strain selected in Statistics survives reload, Back and Forward', () => {
+test('strain filters survive Back and Forward but stay out of URLs and persisted state', () => {
   const browser = browserHistory()
   const stats: View = { name: 'history', tab: 'statistics' }
   const filtered: View = { name: 'history', strain: '雪 #4/A+B 25% & Co' }
   navigate(browser, stats)
   navigate(browser, filtered)
-  assert.equal(browser.location.hash, '#/history?strain=%E9%9B%AA%20%234%2FA%2BB%2025%25%20%26%20Co')
-  assert.deepEqual(readView(browserHistory(browser.location.href)), filtered)
+  assert.equal(browser.location.hash, '#/history')
+  assert.doesNotMatch(JSON.stringify(browser.history.state), /雪|%E9%9B%AA/)
+  assert.deepEqual(readView(browserHistory(browser.location.href)), { name: 'history' })
   browser.history.back()
   assert.deepEqual(readView(browser), stats)
   browser.history.forward()
   assert.deepEqual(readView(browser), filtered)
+  navigate(browser, { name: 'detail', id: 'saved' })
+  assert.doesNotMatch(JSON.stringify(browser.history.state), /雪|%E9%9B%AA/)
+  browser.history.back()
+  // A new Tracker mounts on sign-out or account changes, with fresh memory.
+  browser.filters = new Map()
+  assert.deepEqual(readView(browser), { name: 'history' })
+  browser.history.forward()
+  browser.history.back()
+  assert.deepEqual(readView(browser), { name: 'history' })
 })
 
-test('empty strain filters open Sessions and malformed links fall back safely', () => {
-  for (const hash of ['#/history?strain=', '#/history?strain=%20%20']) {
+test('legacy links and parent entries discard strain names, including malformed ones', () => {
+  for (const hash of ['#/history?strain=', '#/history?strain=Sensitive%20Name', '#/history?strain=%E0%A4%A']) {
     assert.deepEqual(parseView(hash), { name: 'history' })
+    assert.equal(browserHistory('https://example.com/puff-tracker/' + hash).location.hash, '#/history')
   }
+  const browser = browserHistory()
+  browser.history.replaceState({ puffTracker: { path: '#/history/saved', parents: ['#/history?strain=Sensitive'] } }, '', '#/history/saved')
+  navigate(browser, readView(browser), true)
+  assert.doesNotMatch(JSON.stringify(browser.history.state), /Sensitive/)
   assert.equal(viewPath({ name: 'history', strain: '  ' }), '#/history')
-  assert.deepEqual(parseView('#/history?strain=%E0%A4%A'), { name: 'session' })
   assert.deepEqual(parseView('#/history/strain%3Da'), { name: 'detail', id: 'strain=a' })
+})
+
+test('changing and clearing a filter creates distinct Back steps with the same safe URL', () => {
+  const browser = browserHistory()
+  navigate(browser, { name: 'history' })
+  navigate(browser, { name: 'history', strain: 'First' })
+  navigate(browser, { name: 'history', strain: 'Second' })
+  navigate(browser, { name: 'history' })
+  for (const strain of ['Second', 'First']) {
+    browser.history.back()
+    assert.equal(browser.location.hash, '#/history')
+    assert.deepEqual(readView(browser), { name: 'history', strain })
+  }
+  browser.history.back()
+  assert.deepEqual(readView(browser), { name: 'history' })
 })
 
 test('the History button returns from details or edit to the nearest filtered Sessions list', () => {

@@ -7,20 +7,21 @@ export interface SessionRecord extends Omit<Session, 'puffs' | 'endedAt'> {
   puffNumbers?: number[]
   deleted: boolean
 }
+export interface SessionTombstone { id: string; deleted: true }
 
 export interface PuffRecord {
   sessionId: string
+  sessionKey?: string // Absent on legacy documents.
   n: number
   startedAt: number
   endedAt: number | null
 }
 
-export interface EventRecord {
+export type EventRecord = {
   sessionId: string
+  sessionKey?: string
   puff: number
-  event: PuffEvent
-  deleted: boolean
-}
+} & ({ deleted: false; event: PuffEvent } | { deleted: true; event?: PuffEvent })
 
 export interface ActiveRecord { sessionId: string | null }
 
@@ -30,7 +31,7 @@ export const emptyStore = (): Store => ({ version: 1, active: null, sessions: []
 export const recordId = (...parts: (string | number)[]) => encodeURIComponent(JSON.stringify(parts))
 
 export function assembleStore(
-  sessions: SessionRecord[], puffs: PuffRecord[], events: EventRecord[], active: ActiveRecord,
+  sessions: (SessionRecord | SessionTombstone)[], puffs: PuffRecord[], events: EventRecord[], active: ActiveRecord,
 ): Store {
   const store = emptyStore()
   const eventMap = new Map<string, PuffEvent[]>()

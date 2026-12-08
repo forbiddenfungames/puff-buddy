@@ -1,4 +1,3 @@
-import { groupEvents } from './components/Feed'
 import { noteCount, sessionMoods } from './stats'
 import { fmtClock, fmtDate, fmtOffset, fmtWords } from './time'
 import { TYPE_LABEL, type Session } from './types'
@@ -14,7 +13,7 @@ export type Block =
   | { t: 'list'; items: string[] }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-const oneLine = (s: string) => s.replace(/\s*\r?\n\s*/g, ' ').trim()
+const oneLine = (s: string) => s.split(/\r\n?|\n/).map(line => line.trim()).join(' ')
 
 export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
   const sub = (level + 1) as 2 | 3
@@ -45,18 +44,17 @@ export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
       level: sub,
       text: `Puff ${index + 1} · ${fmtClock(p.startedAt)}${p.endedAt ? ` (${fmtWords(p.endedAt - p.startedAt)})` : ''}`,
     })
-    const rows = groupEvents(p.events)
-    if (rows.length === 0) {
+    if (p.events.length === 0) {
       blocks.push({ t: 'para', text: 'Nothing logged.' })
       continue
     }
     blocks.push({
       t: 'list',
-      items: rows.map(r => {
-        const at = fmtOffset(r.at - p.startedAt)
-        return r.kind === 'mood'
-          ? `${at} ${r.moods.map(m => `${m.emoji} ${m.label}${m.count > 1 ? ` ×${m.count}` : ''}`).join(' · ')}`
-          : `${at} 📝 ${oneLine(r.text ?? '')}`
+      items: p.events.map(event => {
+        const at = fmtOffset(event.at - p.startedAt)
+        return event.kind === 'mood'
+          ? `${at} ${event.emoji} ${event.label}`
+          : `${at} 📝 ${oneLine(event.text)}`
       }),
     })
   }

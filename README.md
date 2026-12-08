@@ -1,68 +1,109 @@
 # Puff Tracker — a puff-by-puff session log
 
-A small web app for logging cannabis sessions one puff at a time: pick a date,
-a strain (from a bundled Leafly-derived list of 7,974 strains) and the total
-grams, then log how your head feels after every puff with mood taps and notes.
-Everything is timestamped. Use the app in this browser, or sign in with Google
-to sync your history and active session across devices.
+Log a cannabis session one puff at a time. Choose a date, strain and amount,
+then record timestamped moods and notes. You can keep a journal in one browser
+or use Google sign-in to sync across devices.
 
-## Run it
+## Run locally
 
-```bash
-npm install
+Use Node.js 22.12 or newer.
+
+For a device-only preview, create `.env.local` with
+`VITE_FIREBASE_DISABLED=true` before starting Vite. With no overrides, the app
+uses the public Firebase project in `src/cloud/project.ts`. Use a separate test
+project for development that needs sync.
+
+```sh
+npm ci
 npm run dev
 ```
 
-Then open the printed URL (http://localhost:5173 by default). `npm run build`
-produces a static site in `dist/` you can host anywhere.
+Open the URL Vite prints. Run `npm test` for unit and rendering tests and
+`npm run test:sync` for integration and security tests against the local
+Firestore emulator. The emulator requires Java 21 or later.
+`npm run build` writes the static site to `dist/`.
 
-## Google sign-in and device sync
+## What stays on this device
 
-The app includes Puff Tracker's public Firebase configuration. To use a different
-project, follow [the Firebase setup guide](docs/firebase-setup.md). This uses Google
-sign-in and Cloud Firestore on the free Spark plan; no custom server is needed.
+**Guest history** lives in this browser. Anyone using the same browser profile
+can open it while signed out. Sign-in leaves that history in place. To move it
+to your account, open **Settings → Guest history**, check the destination
+email and session count, then choose **Upload guest history**. This includes
+notes, moods and any active session. Choose **Keep on this device** to leave
+it available when signed out. Only upload your own records.
 
-Sign in with the same Google account on each device. The first sign-in uploads
-that device's existing history and keeps its active session running. If your
-account already has another active session, the device session is saved in
-History. A local recovery copy is retained after successful migration.
+**Signed-in history** syncs through Firebase Authentication and Cloud Firestore.
+A Google sign-in lasts for the browser tab session. The default Firestore
+cache lives in memory. Selecting **Keep an offline copy on this trusted device**
+before sign-in enables persistent caching. Regular sign-out clears your
+account setup draft. It can leave unfinished transfers and a trusted cache
+in browser storage.
 
-There is one shared active session per account. Moods and notes update live and
-queue locally when offline, including across reloads in browsers supporting
-IndexedDB. Starting, ending, resuming, editing, discarding, deleting, importing, and
-moving to the next puff require a connection. These operations check the latest
-account state to prevent conflicting changes from two devices. Offline notes
-remain attached to the puff you saw, even if another device has moved on.
+**Settings → Privacy & storage** provides separate controls for each scope.
 
-Wait for **Synced** before switching devices. **Pending sync** means a change
-has not reached Firebase yet. Sign-out is disabled until pending changes finish.
-Account data is cached in this browser for offline use; use a trusted device.
-Signed-out use has separate device data. Deletions are soft deletes so stale
-imports cannot restore deleted sessions, puffs, or events.
+- **Clear device history** removes the signed-out journal and its setup draft
+  from this browser. Export a backup first if you want to keep them.
+- **Forget this device** removes local account copies and signs you out.
+  Download unfinished uploads first. The offline cache is shared across
+  accounts in this browser, so sync and close other tabs before clearing it.
+- **Delete account** asks you to verify your Google identity again, then
+  erases synced journal records and the Puff Tracker login.
+  A marker for the erased Firebase user ID prevents stale devices from writing
+  the records back. Your Google account, guest history, files you exported,
+  shared copies and data already cached on other devices are separate.
 
-Run the sync and security tests with `npm run test:sync` (Java 21+ required).
-The tests use a local demo
-Firebase project and do not contact a production database.
+An individual synced deletion removes the content and keeps only the
+identifiers needed to prevent recovery from an old backup. Removing a puff
+also removes its events. Earlier local backups can still contain that data.
+Use **Forget this device** on each browser where you kept a copy.
+
+The app serves its [fonts](public/font-licenses.txt) and strain catalog locally. Opening a Leafly link
+sends the selected strain or custom search term to Leafly. Enabled Firebase
+services and optional reCAPTCHA Enterprise can contact Google. Cloud records
+are readable by authorized project administrators. The journal has no
+end-to-end encryption. Review exported files and share previews before sending
+them, especially on shared computers.
+
+## Sync and recovery
+
+Each account has one active session. If a guest session is in progress when
+you upload, it stays active unless the account already has an active session.
+In that case, the guest session goes to History. Uploads that fail after
+starting stay under the selected account in this browser. Open **Settings →
+Device recovery** on the same account to download or retry them. A successful
+upload removes the matching recovery copy.
+
+Wait for **Synced** before leaving. Offline mood taps and notes can queue,
+but closing or reloading a tab with an in-memory cache can lose unsynced
+changes. Starting, ending, editing or resuming sessions and moving to another
+puff require a connection. If browser storage fills up or sync reaches a
+quota, export a JSON backup before closing the tab. A browser cache can be
+incomplete when the device is offline.
+
+JSON imports accept up to 16 MiB and 10,000 sessions per file, with at most
+10,000 puffs and events combined in a session. Keep the original file if
+an import fails. Existing browser journals can open above these limits.
 
 ## Publish on GitHub Pages
 
-Every push to `main` builds the site and deploys it to
-https://puff.forbiddenfungames.com/ via
-`.github/workflows/deploy.yml`. One-time setup in the GitHub repo: open
-**Settings → Pages** and set **Source** to **GitHub Actions**. Until that is
-done the deploy job fails; re-run it from the Actions tab afterwards, or push
-again.
+In the repository's **Settings → Pages**, choose **GitHub Actions** as the
+source. The [deployment workflow](.github/workflows/deploy.yml) runs on pushes
+to `main` and manual dispatch. Set `BASE_PATH` to match the site path. The
+default is `/puff-tracker/`. Give the journal a dedicated hostname to keep
+other projects from accessing its browser storage.
 
-The workflow sets `BASE_PATH=/puff-tracker/` so asset URLs work under the
-repo subpath. If you move the site to a custom domain or a root URL, change
-that value (or drop it) in the workflow.
+For device-only hosting, set the Actions variable `VITE_FIREBASE_DISABLED=true`
+and rebuild. For sync, follow the [Firebase rollout guide](docs/firebase-setup.md)
+before releasing. The Pages workflow cannot publish Firestore rules.
+`npm run check:rules` checks the recorded release against local rules.
+A successful check alone cannot confirm which rules Firebase currently serves.
 
 ## How it works
 
 1. **New session** — choose a date, search for a strain and enter grams with a
-   comma or a dot. This browser remembers your strain selection, unfinished
-   search and amount as you edit them, even before you start a session. Each
-   account and signed-out use have separate drafts. Tap **I got a puff** to
+   comma or a dot. The guest journal and trusted devices remember the strain,
+   unfinished search and amount as you edit them. Each account and signed-out
+   use have separate drafts. Tap **I got a puff** to
    start the session and puff 1.
 2. **Live** — the ember shows which puff you're on and a timer since it
    started. The glow is brightest right after a puff and cools over about
@@ -79,7 +120,7 @@ that value (or drop it) in the workflow.
    under **History**. After two hours from the first puff, it also asks whether
    you forgot to end the session. Keep **Just now**, or choose **Earlier — adjust
    end time** to enter the actual end date and local time. This updates the session
-   and final puff together; the end cannot be before a recorded puff, mood or note,
+   and final puff together. The end cannot be before a recorded puff, mood or note,
    or in the future. Choose **Keep going** to return to the live session.
 5. **History** shows each session's puff count, labeled moods and notes, with
    the earliest note first. Search across strains, moods, emojis, notes, dates,
@@ -100,7 +141,7 @@ that value (or drop it) in the workflow.
    Select and copy text directly from an entry. The icon beside the strain title
    opens the strain page on Leafly in a new tab or searches for a custom name.
    Use the share icon beside the pencil to preview one saved session as a PNG
-   or text. Notes stay private unless you select **Include notes**. The preview
+   or text. The share preview omits notes unless you select **Include notes**. It
    is generated on your device. Choose a destination in the system share sheet
    where supported, or download the image or copy the text to share it yourself.
    Use the pencil icon to resume or delete the session, or to mark individual
@@ -118,41 +159,36 @@ that value (or drop it) in the workflow.
    sessions. Search within those results or use the × beside the strain name
    to remove the filter. Searches leave the all-time totals unchanged.
 
-If you reload mid-session, the live session is restored and the timers keep
-running from the original timestamps.
+Reloading restores the last saved session. Timers use the original timestamps.
 
 Browser Back/Forward and Android's Back button follow your navigation between
 the session, History, and session details. Back closes an open finish/discard
-dialog or leaves Edit without saving its pending changes. Reloading keeps the
-current screen. At the first screen in your visit, Back leaves the app normally.
+dialog or leaves Edit without saving its pending changes. A reload can restore the
+screen, while private strain filters reset. At the first screen in your visit,
+Back leaves the app normally.
 Run navigation regression tests with `npm run test:navigation`.
 
 ## Data
 
-Device-only sessions live in `localStorage` under `puff-tracker.v1`. Signed-in
-sessions live in your account's Firestore records with a browser cache. The
-**Your data** section in Settings includes
+Open **Settings → Your data** to export or import the journal currently in view.
+Backups and readable copies can include sensitive notes.
 
-- **Copy as text** and **Download Markdown**: a readable log with a heading
-  per session and puff and one line per mood tap or note. Copy puts formatted
-  text on the clipboard, so pasting into Google Docs, Apple Notes or an email
-  keeps the headings and lists. Each session's detail view has its own
-  **Copy as text** button too.
-- **Export backup (JSON)**: everything, including a session in progress. This is
-  the file Import reads.
-- **Export spreadsheet (CSV)**: one row per mood tap or note (a puff with nothing
-  logged still gets a row), with session, strain, grams, puff number, timestamps
-  and seconds into the puff. Opens cleanly in Excel, Numbers or Google Sheets.
-- **Import backup**: merges a JSON backup in. Sessions already present are kept,
-  new ones are added, so importing the same file twice is safe. A session that
-  was in progress when the backup was made is filed as finished.
+- **Copy as text** and **Download Markdown** produce a readable log with a heading
+  per session and puff. Each session also has a **Copy as text** button.
+- **Export backup (JSON)** includes any session in progress. This is the format
+  you can import later.
+- **Export spreadsheet (CSV)** writes one row per mood or note, plus a row for
+  each puff without events. Text that resembles a spreadsheet formula is escaped.
+- **Import backup** merges a JSON backup into the current journal. An unfinished
+  session in the file is filed as finished. On a signed-in device, importing
+  sends those records to the account.
 
-Shape of a stored session:
+A stored session has the following shape.
 
 ```json
 {
   "id": "m0abc123xyz",
-  "date": "2026-09-02",
+  "date": "2026-08-29",
   "strain": { "name": "Blue Dream", "type": "hybrid" },
   "grams": 0.5,
   "startedAt": 1788000000000,
@@ -163,8 +199,8 @@ Shape of a stored session:
       "startedAt": 1788000000000,
       "endedAt": 1788000900000,
       "events": [
-        { "id": "…", "at": 1788000030000, "kind": "mood", "emoji": "😌", "label": "Relaxed" },
-        { "id": "…", "at": 1788000120000, "kind": "note", "text": "head feels light, ears warm" }
+        { "id": "mood-1", "at": 1788000030000, "kind": "mood", "emoji": "😌", "label": "Relaxed" },
+        { "id": "note-1", "at": 1788000120000, "kind": "note", "text": "head feels light, ears warm" }
       ]
     }
   ]
@@ -202,5 +238,5 @@ Strains that aren't in the list can be typed in as custom names.
 
 ## Stack
 
-Vite, React 18, TypeScript. No UI framework; styles are in `src/styles.css`.
+The app uses Vite, React and TypeScript. Styles live in `src/styles.css`.
 Mood vocabulary lives in `src/moods.ts` if you want to change the emojis.

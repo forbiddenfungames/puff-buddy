@@ -6,18 +6,19 @@ export type View =
   | { name: 'settings' }
   | { name: 'detail'; id: string; justFinished?: boolean; editing?: boolean }
 
-type Browser = Pick<Window, 'location' | 'history'>
-type Entry = { path: string; parents: string[]; justFinished?: boolean }
+// Each mounted tracker gets a new map, including on account changes. Only an
+// opaque key goes into browser history, never a strain name.
+type Browser = Pick<Window, 'location' | 'history'> & { filters: Map<string, string> }
+type Entry = { path: string; parents: string[]; justFinished?: boolean; filterKey?: string }
 
-const strainPrefix = '#/history?strain='
+const withoutLegacyFilter = (path: string) => path.startsWith('#/history?strain=') ? '#/history' : path
 
 // Hash routes also work on static hosts such as GitHub Pages, including reloads.
 export function viewPath(view: View): string {
   if (view.name === 'settings') return '#/settings'
   if (view.name === 'history') {
     if (view.tab === 'statistics') return '#/history?tab=statistics'
-    const strain = view.strain?.trim()
-    return strain ? strainPrefix + encodeURIComponent(strain) : '#/history'
+    return '#/history'
   }
   if (view.name === 'detail') return `#/history/${encodeURIComponent(view.id)}${view.editing ? '/edit' : ''}`
   const dialog = view.dialog
@@ -30,11 +31,7 @@ export function parseView(hash: string): View {
   try {
     // Keep every #/history/<id> available for imported sessions.
     if (hash === '#/history?tab=statistics') return { name: 'history', tab: 'statistics' }
-    if (hash.startsWith(strainPrefix)) {
-      const strain = decodeURIComponent(hash.slice(strainPrefix.length)).trim()
-      return strain ? { name: 'history', strain } : { name: 'history' }
-    }
-    const parts = hash.replace(/^#\//, '').split('/').map(decodeURIComponent)
+    const parts = withoutLegacyFilter(hash).replace(/^#\//, '').split('/').map(decodeURIComponent)
     if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings' }
     if (parts[0] === 'history') {
       if (parts.length === 1) return { name: 'history' }
@@ -62,20 +59,32 @@ function currentEntry(browser: Browser): Entry | undefined {
 
 export function readView(browser: Browser): View {
   const view = parseView(browser.location.hash)
-  return view.name === 'detail' && currentEntry(browser)?.justFinished
+  const entry = currentEntry(browser)
+  if (view.name === 'history' && entry?.filterKey) {
+    const strain = browser.filters.get(entry.filterKey)
+    if (strain) return { ...view, strain }
+  }
+  return view.name === 'detail' && entry?.justFinished
     ? { ...view, justFinished: true }
     : view
 }
 
 export function navigate(browser: Browser, view: View, replace = false): View {
   const path = viewPath(view)
+  const current = currentEntry(browser)
+  const strain = view.name === 'history' && view.tab !== 'statistics' ? view.strain?.trim() || undefined : undefined
+  const previous = current?.filterKey && browser.filters.get(current.filterKey)
   // Repeated taps on the current tab must not add extra Back steps.
-  const replacing = replace || path === browser.location.hash
-  const parents = currentEntry(browser)?.parents ?? []
+  const replacing = replace || (path === browser.location.hash && strain === previous)
+  const parents = (current?.parents ?? []).map(withoutLegacyFilter)
   const entry: Entry = {
     path,
-    parents: replacing ? parents : [...parents, browser.location.hash],
+    parents: replacing ? parents : [...parents, withoutLegacyFilter(browser.location.hash)],
     justFinished: view.name === 'detail' && view.justFinished === true,
+  }
+  if (strain) {
+    entry.filterKey = (strain === previous && current?.filterKey) || crypto.getRandomValues(new Uint32Array(4)).join('-')
+    browser.filters.set(entry.filterKey, strain)
   }
   browser.history[replacing ? 'replaceState' : 'pushState']({ ...browser.history.state, puffTracker: entry }, '', path)
   return view
@@ -86,7 +95,7 @@ export function backTo(browser: Browser, fallback: View): View | undefined {
   const parents = currentEntry(browser)?.parents ?? []
   const target = viewPath(fallback)
   for (let i = parents.length - 1; i >= 0; i--) {
-    if (parents[i] === target || (target === '#/history' && parents[i].startsWith(strainPrefix))) {
+    if (withoutLegacyFilter(parents[i]) === target) {
       browser.history.go(i - parents.length)
       return undefined
     }

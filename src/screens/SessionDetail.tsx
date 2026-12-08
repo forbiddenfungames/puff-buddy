@@ -11,6 +11,7 @@ import { TYPE_LABEL, type Session } from '../types'
 export function SessionDetail({
   session,
   justFinished,
+  saveState,
   editing,
   onEdit,
   onCloseEdit,
@@ -23,6 +24,7 @@ export function SessionDetail({
 }: {
   session: Session
   justFinished?: boolean
+  saveState?: 'pending' | 'failed'
   editing: boolean
   onEdit: () => void
   onCloseEdit: () => void
@@ -85,7 +87,7 @@ export function SessionDetail({
       {justFinished && !editing && (
         <div className="banner" role="status">
           <span>
-            <strong>Session saved.</strong> {puffs} {puffs === 1 ? 'puff' : 'puffs'} over {fmtMinutes(duration)}
+            <strong>{saveState === 'failed' ? 'Session finished. Check storage above.' : saveState === 'pending' ? 'Session finished. Syncing…' : 'Session saved.'}</strong> {puffs} {puffs === 1 ? 'puff' : 'puffs'} over {fmtMinutes(duration)}
             {notes > 0 ? `, ${notes} ${notes === 1 ? 'note' : 'notes'}` : ''}.
           </span>
         </div>
@@ -147,7 +149,7 @@ export function SessionDetail({
           <dialog ref={deleteDialog} className="confirm-dialog" aria-labelledby="delete-session-title" aria-describedby="delete-session-copy">
             <h2 id="delete-session-title">Delete session?</h2>
             <p id="delete-session-copy">
-              This permanently removes the <strong>{session.strain.name}</strong> session from {fmtDate(session.date, { year: true })} at {fmtClock(session.startedAt)} and all its puffs, moods and notes. This cannot be undone.
+              This permanently removes the <strong>{session.strain.name}</strong> session from {fmtDate(session.date, { year: true })} at {fmtClock(session.startedAt)} and all its puffs, moods and notes. This cannot be undone. Separate backups and exported files stay unchanged.
             </p>
             <div className="data-actions">
               <button type="button" className="btn btn-ghost" onClick={() => deleteDialog.current?.close()}>Cancel</button>

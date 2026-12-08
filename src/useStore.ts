@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { closeSession, type ImportedData } from './dataio'
+import { closeSession, parseStoredData, type ImportedData } from './dataio'
 import { endTimeError, latestActivityAt } from './sessionTiming'
 import { discardSessionPuff, lastPuffNumber } from './sessionPuffs'
 import type { Puff, PuffEvent, Session, SessionStrain, Store } from './types'
+import { DEVICE_KEY as KEY, prepareGuestStorage } from './cloud/deviceRecovery'
+import { clearSetupDraft } from './setupDraft'
 
-const KEY = 'puff-tracker.v1'
+const saveWarning = 'Changes are only in this tab. Storage may be full, blocked or changed in another tab. Download a backup before leaving.'
 /** Key used before the app was renamed; migrated on first load. */
 const LEGACY_KEY = 'sesh.v1'
 
@@ -12,38 +14,51 @@ function emptyStore(): Store {
   return { version: 1, sessions: [], active: null }
 }
 
-export function loadStore(): Store {
+export function readGuest() {
+  let raw: string | null = null
   try {
-    let raw = localStorage.getItem(KEY)
-    if (!raw) {
+    prepareGuestStorage()
+    raw = localStorage.getItem(KEY)
+    if (raw === null) {
       raw = localStorage.getItem(LEGACY_KEY)
-      if (raw) {
+      if (raw !== null) {
         localStorage.setItem(KEY, raw)
         localStorage.removeItem(LEGACY_KEY)
       }
     }
-    if (!raw) return emptyStore()
-    const parsed = JSON.parse(raw) as Partial<Store>
-    return {
-      version: 1,
-      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-      active: parsed.active ?? null,
-    }
+    const store: Store = raw === null ? emptyStore() : { version: 1, ...parseStoredData(raw) }
+    return { store, raw, error: '' }
   } catch {
-    return emptyStore()
+    return { store: emptyStore(), raw, error: raw === null
+      ? 'This browser could not open device storage. New entries will only last in this tab.'
+      : 'The saved journal could not be opened. Download the original before clearing this browser. New entries will only last in this tab.' }
   }
 }
 
-export function saveStore(store: Store): void {
+export function loadStore(): Store { return readGuest().store }
+
+export function saveStore(store: Store, expected?: string | null): boolean {
   try {
+    prepareGuestStorage()
+    if (expected !== undefined && localStorage.getItem(KEY) !== expected) return false
     localStorage.setItem(KEY, JSON.stringify(store))
+    return true
   } catch {
-    // Storage full or unavailable; the in-memory state still works for this page load.
+    return false
   }
+}
+
+export function clearGuest(expected?: string | null) {
+  prepareGuestStorage()
+  if (expected !== undefined && localStorage.getItem(KEY) !== expected)
+    throw new Error('Device history changed in another tab. Reload and review it before clearing.')
+  clearSetupDraft()
+  localStorage.removeItem(LEGACY_KEY)
+  localStorage.removeItem(KEY)
 }
 
 export function uid(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export interface StartInput {
@@ -53,13 +68,53 @@ export interface StartInput {
 }
 
 export function useStore() {
-  const [store, setStore] = useState<Store>(loadStore)
+  const [saved, setSaved] = useState(readGuest)
+  const [store, setStore] = useState<Store>(saved.store)
+  const [journalKey, setJournalKey] = useState(0)
+  const [saveError, setSaveError] = useState(saved.error)
+  const unsaved = !!saveError && store !== saved.store
   const ref = useRef(store)
   ref.current = store
 
+  // Never rewrite the fallback on mount, or stale data after another tab
+  // has cleared the journal or moved it into an account.
   useEffect(() => {
-    saveStore(store)
-  }, [store])
+    if (store === saved.store || saved.error) return
+    if (saveStore(store, saved.raw)) {
+      setSaved({ store, raw: JSON.stringify(store), error: '' })
+      setSaveError('')
+    } else setSaveError(saveWarning)
+  }, [store, saved])
+
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== KEY && event.key !== null) return
+      if (ref.current !== saved.store) return
+      if (event.newValue === null) setJournalKey(key => key + 1)
+      const current = readGuest()
+      setSaved(current)
+      setStore(current.store)
+      setSaveError(current.error)
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [saved])
+
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
+  const eraseGuest = () => {
+    clearGuest(saved.raw)
+    setJournalKey(key => key + 1)
+    const empty = emptyStore()
+    setSaved({ store: empty, raw: null, error: '' })
+    setStore(empty)
+    setSaveError('')
+  }
 
   const actions = useMemo(() => {
     const setActive = (fn: (a: Session) => Session) =>
@@ -189,7 +244,7 @@ export function useStore() {
     }
   }, [])
 
-  return { store, actions }
+  return { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable: saved.error ? saved.raw : null }
 }
 
 export type Actions = ReturnType<typeof useStore>['actions']

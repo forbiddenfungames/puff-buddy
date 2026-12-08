@@ -1,0 +1,141 @@
+import { beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import * as device from '../src/useStore'
+import * as drafts from '../src/setupDraft'
+import { SyncBar } from '../src/components/SyncBar'
+import { SessionDetail } from '../src/screens/SessionDetail'
+import type { Store } from '../src/types'
+import type { AuthState } from '../src/cloud/useAuth'
+
+const memory = new Map<string, string>()
+const session = { id: 'guest', date: '2026-10-10', startedAt: 1, endedAt: 2, grams: 1, strain: { name: 'Test', type: 'hybrid' as const }, puffs: [] }
+const store: Store = { version: 1, active: null, sessions: [session] }
+beforeEach(() => {
+  memory.clear()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => memory.get(key) ?? null,
+    setItem: (key: string, value: string) => memory.set(key, value),
+    removeItem: (key: string) => memory.delete(key),
+    key: (i: number) => [...memory.keys()][i], get length() { return memory.size },
+  } })
+})
+
+test('failed saves are detectable and the old record is preserved', () => {
+  localStorage.setItem('puff-tracker.v1', JSON.stringify(store))
+  localStorage.setItem = () => { throw new Error('full') }
+  assert.equal(device.saveStore({ ...store, sessions: [] }), false)
+  assert.deepEqual(device.loadStore(), store)
+})
+
+test('a stale guest tab cannot put a cleared or claimed session back in storage', () => {
+  localStorage.setItem('puff-tracker.v1', JSON.stringify(store))
+  const old = localStorage.getItem('puff-tracker.v1')
+  localStorage.removeItem('puff-tracker.v1')
+  assert.equal(device.saveStore(store, old), false)
+  assert.equal(localStorage.getItem('puff-tracker.v1'), null)
+})
+
+test('an unreadable local journal is not replaced with the empty fallback', () => {
+  localStorage.setItem('puff-tracker.v1', '{truncated')
+  const result = device.readGuest()
+  assert.ok(result.error)
+  assert.equal(localStorage.getItem('puff-tracker.v1'), '{truncated')
+})
+
+test('guest clearing deletes its drafts and sessions without touching other accounts or other apps', () => {
+  drafts.saveSetupDraft({query:'guest query'})
+  drafts.saveSetupDraft({query:'account query'}, 'alice')
+  device.saveStore(store)
+  localStorage.setItem('other-site', 'unrelated')
+  device.clearGuest()
+  assert.equal(drafts.loadSetupDraft().query,null)
+  assert.deepEqual(device.loadStore().sessions,[])
+  assert.equal(drafts.loadSetupDraft('alice').query,'account query')
+  assert.equal(localStorage.getItem('other-site'),'unrelated')
+})
+
+test('guest warning prevents account handoff and offers an emergency export', () => {
+  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} saveError="Storage full" onBackup={() => {}} />)
+  assert.match(html, /role="alert".*Storage full/)
+  assert.match(html, /<button[^>]+disabled[^>]*>Sign in with Google/)
+  assert.match(html, /Download backup/)
+})
+
+test('a guest read error permits login for recovery before any new edits', () => {
+  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} saveError="Storage full" unsaved={false} />)
+  assert.match(html, /role="alert".*Storage full/)
+  assert.match(html, /<button(?![^>]*disabled)[^>]*>Sign in with Google/)
+})
+
+test('new identifiers in URLs and deletion markers use 128 random bits without a timestamp', () => {
+  const ids = Array.from({ length: 100 }, device.uid)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const id of ids) assert.match(id, /^[0-9a-f]{32}$/)
+})
+
+test('Firebase project overrides are all-or-nothing', async () => {
+  const { resolveProject, projectConfig } = await import('../src/cloud/project')
+  assert.deepEqual(resolveProject({}), projectConfig)
+  assert.deepEqual(resolveProject({ apiKey: '  ' }), projectConfig)
+  assert.equal(resolveProject({ projectId: 'staging' }), null)
+  assert.equal(resolveProject({ apiKey: 'other', authDomain: 'other.test', appId: 'a', projectId: ' ' }), null)
+  const staging = { apiKey: 'example', authDomain: 'staging.test', appId: 'abc', projectId: 'staging' }
+  assert.deepEqual(resolveProject({ ...staging, projectId: ' staging ' }), staging)
+})
+
+test('finishing a session with storage unavailable does not claim success', () => {
+  const html = renderToStaticMarkup(<SessionDetail session={session} justFinished saveState="failed" editing={false} canResume={false}
+    onDelete={()=>{}} onEdit={()=>{}} onCloseEdit={()=>{}} onBack={()=>{}} onNew={()=>{}} onResume={()=>false} onSave={()=>false} />)
+  assert.doesNotMatch(html, /Session saved/)
+})
+
+test('persistent cache is opt-in before login and guest upload is explained', () => {
+  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} />)
+  assert.match(html, /type="checkbox"/)
+  assert.doesNotMatch(html, /checked=""/)
+  assert.match(html, /Settings/)
+})
+
+test('deleting an account requires fresh proof and a complete wipe before Auth deletion', async () => {
+  const { eraseWithReauthentication } = await import('../src/cloud/accountPrivacy')
+  const steps: string[] = []
+  const flow = {
+    verify: async () => { steps.push('verify') },
+    sameUser: () => true,
+    erase: async () => { steps.push('erase'); return true },
+    removeLogin: async () => { steps.push('remove') },
+  }
+  await assert.rejects(eraseWithReauthentication({ ...flow, verify: async () => { throw Error('cancel') } }))
+  assert.deepEqual(steps, [])
+  await assert.rejects(eraseWithReauthentication({ ...flow, sameUser: () => false }))
+  assert.deepEqual(steps, ['verify'])
+  steps.length = 0
+  await assert.rejects(eraseWithReauthentication({ ...flow, erase: async () => false }))
+  assert.deepEqual(steps, ['verify'])
+  steps.length = 0
+  await eraseWithReauthentication(flow)
+  assert.deepEqual(steps, ['verify','erase','remove'])
+})
+
+test('temporary cache preference defaults to off, is account-specific and can be revoked', async () => {
+  const { trustDevice, trustedDevice } = await import('../src/cloud/accountPrivacy')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: localStorage })
+  assert.equal(trustedDevice('alice'),false)
+  trustDevice('alice',true)
+  assert.equal(trustedDevice('alice'),true)
+  assert.equal(trustedDevice('bob'),false)
+  trustDevice('alice',false)
+  assert.equal(trustedDevice('alice'),false)
+})
+
+test('a sync outage does not block exporting the cache or forgetting the device', async () => {
+  const { SettingsScreen } = await import('../src/screens/SettingsScreen')
+  const html = renderToStaticMarkup(<SettingsScreen store={store} busy synced
+    onImport={() => { throw Error('unavailable') }}
+    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  assert.doesNotMatch(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
+  assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
+  assert.match(html, /<button[^>]*disabled[^>]*>Import backup/)
+})

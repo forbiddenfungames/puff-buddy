@@ -9,16 +9,17 @@ import type { StartInput } from '../useStore'
 
 const PRESETS = [0.25, 0.5, 1, 1.5, 2]
 
-export function SetupScreen({ onStart, sessions, userId }: {
+export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }: {
   onStart: (input: StartInput) => void
   sessions: readonly Session[]
   userId?: string
+  rememberDraft?: boolean
 }) {
   const [date, setDate] = useState(todayISO)
-  const [draft, setDraft] = useState(() => loadSetupDraft(userId))
+  const [draft, setDraft] = useState<SetupDraft>(() => rememberDraft ? loadSetupDraft(userId) : { grams: '', strain: null, query: null })
   const update = (edits: Partial<SetupDraft>) => {
     setDraft(previous => ({ ...previous, ...edits }))
-    saveSetupDraft(edits, userId)
+    if (rememberDraft) saveSetupDraft(edits, userId)
   }
   const { grams, strain: lastStrain, query } = draft
   const strain = query === null ? lastStrain : null

@@ -10,6 +10,7 @@ import { fmtClock, fmtDate, fmtTimer, fmtWords } from '../time'
 import { endTimeError, firstPuffAt, isLongSession, latestActivityAt, localDateTime } from '../sessionTiming'
 import type { Session } from '../types'
 import type { LiveDialog } from '../navigation'
+import { MAX_NOTE_LENGTH } from '../dataio'
 
 export function LiveScreen({
   session,
@@ -186,6 +187,7 @@ export function LiveScreen({
             <div className="composer">
               <textarea
                 className="input composer-input"
+                maxLength={MAX_NOTE_LENGTH}
                 rows={1}
                 placeholder="Leave a note about this puff…"
                 aria-label="Note"

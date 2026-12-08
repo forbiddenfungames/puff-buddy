@@ -4,51 +4,90 @@ service cloud.firestore {
     function owner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
+    function erased(userId) {
+      return existsAfter(/databases/$(database)/documents/erasedAccounts/$(userId));
+    }
+    function writable(userId) {
+      return owner(userId) && !erased(userId);
+    }
+    // Token refresh does not count as signing in again. Check the original
+    // authentication time against Firestore's clock, including on retries.
+    function recentlyAuthenticated() {
+      let authenticatedAt = request.auth.token.auth_time;
+      return authenticatedAt is int
+        && authenticatedAt * 1000 <= request.time.toMillis()
+        && authenticatedAt * 1000 > request.time.toMillis() - 300000;
+    }
+    // A still-valid token on a second device cannot recreate an erased account.
+    // No session data is retained here. The owner can retry an interrupted wipe.
+    match /erasedAccounts/{userId} {
+      allow create, update: if owner(userId) && recentlyAuthenticated()
+        && request.resource.data.keys().hasOnly(['erased'])
+        && request.resource.data.erased == true;
+    }
+    function liveSession(s) {
+      return s.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'deleted'])
+        && s.id is string && s.date is string && s.strain is map && s.grams is number
+        && s.startedAt is number && (s.endedAt == null || s.endedAt is number)
+        && s.lastPuff is int && s.lastPuff >= 0
+        && (!('puffNumbers' in s) || s.puffNumbers is list)
+        && s.deleted == false;
+    }
+    function respectsRemovals(old, next) {
+      return old.deleted == false && old.id == next.id && next.lastPuff >= old.lastPuff
+        && (!('puffNumbers' in old) || ('puffNumbers' in next
+          && (next.puffNumbers.hasOnly(old.puffNumbers)
+            || (next.lastPuff == old.lastPuff + 1
+              && next.puffNumbers.removeAll([next.lastPuff]).hasOnly(old.puffNumbers)))));
+    }
     match /users/{userId}/sessions/{sessionId} {
       allow read: if owner(userId);
-      allow create, update: if owner(userId)
-        && request.resource.data.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'deleted'])
-        && request.resource.data.id is string
-        && request.resource.data.date is string
-        && request.resource.data.strain is map
-        && request.resource.data.grams is number
-        && request.resource.data.startedAt is number
-        && (request.resource.data.endedAt == null || request.resource.data.endedAt is number)
-        && request.resource.data.lastPuff is int && request.resource.data.lastPuff >= 0
-        && (!('puffNumbers' in request.resource.data) || request.resource.data.puffNumbers is list)
-        && request.resource.data.deleted is bool;
+      allow create: if writable(userId) && liveSession(request.resource.data);
+      allow update: if writable(userId) && (
+        (request.resource.data.keys().hasOnly(['id', 'deleted'])
+          && request.resource.data.id == resource.data.id && request.resource.data.deleted == true)
+        || (liveSession(request.resource.data) && respectsRemovals(resource.data, request.resource.data)));
+      allow delete: if owner(userId) && erased(userId);
+    }
+    // sessionKey is the encoded Firestore document ID. getAfter also sees a
+    // session created or changed by the same transaction as the puff.
+    function retained(userId, key, id, n) {
+      let s = getAfter(/databases/$(database)/documents/users/$(userId)/sessions/$(key)).data;
+      return s.id == id && s.deleted == false && n is int && n > 0 && n <= s.lastPuff
+        && (!('puffNumbers' in s) || n in s.puffNumbers);
     }
     match /users/{userId}/puffs/{puffId} {
-      allow read: if owner(userId);
-      allow create, update: if owner(userId)
-        && request.resource.data.keys().hasOnly(['sessionId', 'n', 'startedAt', 'endedAt'])
-        && request.resource.data.sessionId is string
-        && request.resource.data.n is int && request.resource.data.n > 0
+      allow read, delete: if owner(userId);
+      allow create, update: if writable(userId)
+        && request.resource.data.keys().hasOnly(['sessionId', 'sessionKey', 'n', 'startedAt', 'endedAt'])
         && request.resource.data.startedAt is number
-        && (request.resource.data.endedAt == null || request.resource.data.endedAt is number);
+        && (request.resource.data.endedAt == null || request.resource.data.endedAt is number)
+        && retained(userId, request.resource.data.sessionKey, request.resource.data.sessionId, request.resource.data.n);
+    }
+    function liveEvent(userId, e) {
+      return e.keys().hasOnly(['sessionId', 'sessionKey', 'puff', 'event', 'deleted'])
+        && e.deleted == false && e.event is map && e.event.id is string
+        && e.event.at is number && e.event.kind in ['mood', 'note']
+        && retained(userId, e.sessionKey, e.sessionId, e.puff);
     }
     match /users/{userId}/events/{eventId} {
-      allow read: if owner(userId);
-      allow create, update: if owner(userId)
-        && request.resource.data.keys().hasOnly(['sessionId', 'puff', 'event', 'deleted'])
-        && request.resource.data.sessionId is string
-        && request.resource.data.puff is int && request.resource.data.puff > 0
-        && request.resource.data.event is map
-        && request.resource.data.event.id is string
-        && request.resource.data.event.at is number
-        && request.resource.data.event.kind in ['mood', 'note']
-        && request.resource.data.deleted is bool;
+      allow read, delete: if owner(userId);
+      allow create: if writable(userId) && liveEvent(userId, request.resource.data);
+      allow update: if writable(userId)
+        && request.resource.data.sessionId == resource.data.sessionId
+        && request.resource.data.puff == resource.data.puff
+        && ((request.resource.data.keys().hasOnly(['sessionId', 'puff', 'deleted'])
+              && request.resource.data.deleted == true)
+          || (resource.data.deleted == false && liveEvent(userId, request.resource.data)));
     }
     match /users/{userId}/state/active {
-      allow read: if owner(userId);
-      allow create, update: if owner(userId)
+      allow create, update: if writable(userId)
         && request.resource.data.keys().hasOnly(['sessionId'])
         && (request.resource.data.sessionId == null || request.resource.data.sessionId is string);
     }
-    // Collection queries for the active-session subscription.
     match /users/{userId}/state/{stateId} {
       allow read: if owner(userId);
+      allow delete: if owner(userId) && erased(userId);
     }
-    // Other paths and physical deletes are denied. Tombstones prevent resurrection.
   }
 }

@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time; a newer push cancels an older queued run.
 concurrency:
@@ -17,6 +15,15 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      pages: read
+    env:
+      VITE_FIREBASE_DISABLED: ${{ vars.VITE_FIREBASE_DISABLED }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,29 +32,29 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Rules are a separate Firebase release, not part of Pages hosting.
-      - run: npm run check:rules
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - run: npm run test:sync
-      - run: npm run test:recovery
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run check:rules
       - run: npm run build
         env:
           # Repo name as the URL path: https://<user>.github.io/puff-tracker/
           BASE_PATH: /puff-tracker/
           BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
+    permissions:
+      pages: write
+      id-token: write
     needs: build
     runs-on: ubuntu-latest
     environment:

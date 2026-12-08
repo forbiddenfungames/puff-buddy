@@ -1,17 +1,20 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { dateStamp, downloadFile, exportJSON, parseImport, sessionsToCSV, storeSize, type ImportedData } from '../dataio'
+import { PrivacySettings, type PrivacyOptions } from '../components/PrivacySettings'
+import { MAX_IMPORT_BYTES, dateStamp, downloadFile, exportJSON, parseImport, sessionsToCSV, storeSize, type ImportedData } from '../dataio'
 import { copyRich, historyBlocks, toHTML, toMarkdown } from '../readable'
 import { noteCount } from '../stats'
 import type { Store } from '../types'
 
 type Status = { text: string; error?: boolean }
 
-export function SettingsScreen({ store, onImport, synced = false, recovery, busy }: {
+export function SettingsScreen({ store, onImport, synced = false, recovery, busy, privacy, saveFailed }: {
   store: Store
   onImport: (data: ImportedData) => { added: number; skipped: number; closedActive: boolean } | Promise<{ added: number; skipped: number; closedActive: boolean }>
   synced?: boolean
   busy: boolean
   recovery?: ReactNode
+  privacy: PrivacyOptions
+  saveFailed?: boolean
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status | null>(null)
@@ -52,6 +55,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
     e.target.value = ''
     if (!file) return
     try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error('This backup exceeds the 16 MiB import limit.')
       const data = parseImport(await file.text())
       if (data.sessions.length === 0 && !data.active) {
         setStatus({ text: 'That file has no sessions in it.', error: true })
@@ -75,11 +79,11 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         <h2 className="block-title" id="data-title">
           Your data
         </h2>
-        <fieldset className="tracker-fields" disabled={busy}>
+        <fieldset className="tracker-fields">
         <p className="data-copy">
           {hasData
-            ? `${synced ? 'Your account has' : 'Saved in this browser only:'} ${plural(sessions.length, 'session')}, ${plural(totalPuffs, 'puff')}, ${plural(totalNotes, 'note')}${store.active ? ', plus the session in progress' : ''}, about ${storeSize(store)}.`
-            : `${synced ? 'Sessions sync with your account.' : 'Everything lives in this browser only.'} Once you have sessions, export them here or bring a backup in from another device.`}
+            ? `${synced ? 'Your account has' : saveFailed ? 'This tab has' : 'This browser has'} ${plural(sessions.length, 'session')}, ${plural(totalPuffs, 'puff')}, ${plural(totalNotes, 'note')}${store.active ? ', plus the session in progress' : ''}, about ${storeSize(store)}.`
+            : `${synced ? 'Sessions sync with your account.' : saveFailed ? 'Browser storage needs attention.' : 'Guest sessions live in this browser.'} Once you have sessions, export them here or bring a backup in from another device.`}
         </p>
 
         <div className="data-group">
@@ -109,10 +113,10 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
             <button type="button" className="btn btn-ghost" onClick={doExportCSV} disabled={!hasData}>
               Export spreadsheet (CSV)
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
               Import backup
             </button>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={doImport} />
+            <input ref={fileRef} disabled={busy} type="file" accept="application/json,.json" hidden onChange={doImport} />
           </div>
         </div>
 
@@ -127,6 +131,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         </fieldset>
         {recovery}
       </section>
+      <PrivacySettings options={privacy} busy={privacy.account ? privacy.account.pending : busy} />
     </div>
   )
 }
