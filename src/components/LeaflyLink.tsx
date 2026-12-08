@@ -1,15 +1,20 @@
+import slugOverrides from '../data/leafly-slugs.json'
 import type { SessionStrain } from '../types'
 
 const LEAFLY = 'https://www.leafly.com'
+const catalogSlugs = new Map(Object.entries(slugOverrides))
 
 function leaflyHref(strain: SessionStrain): string {
   const name = strain.name.trim()
   if (!name) return `${LEAFLY}/strains`
 
-  if (!strain.custom && strain.type !== 'unknown' && /^[a-z0-9]+(?:[ -]+(?:#\d+|×|[a-z0-9]+))*$/i.test(name)) {
-    // Reverse the catalog's display formatting, including the double hyphen in numbered variants.
-    const slug = name.toLowerCase().replace(/ +/g, '-').replace(/#/g, '-').replace(/×/g, 'x')
-    return `${LEAFLY}/strains/${slug}`
+  if (!strain.custom && strain.type !== 'unknown') {
+    const canonical = catalogSlugs.get(name.toLowerCase())
+    if (canonical) return `${LEAFLY}/strains/${canonical}`
+    if (/^[a-z0-9]+(?:[ -]+(?:#\d+|×|[a-z0-9]+))*$/i.test(name)) {
+      const slug = name.toLowerCase().replace(/ +/g, '-').replace(/#/g, '-').replace(/×/g, 'x')
+      return `${LEAFLY}/strains/${slug}`
+    }
   }
 
   return `${LEAFLY}/search?${new URLSearchParams({ q: name })}`

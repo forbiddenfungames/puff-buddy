@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getStrainSuggestions } from '../src/strains'
+import { getStrainSuggestions, loadStrains } from '../src/strains'
 import type { Session, SessionStrain, Strain } from '../src/types'
 
 const leafly = (name: string, rating = 4): Strain => ({
@@ -9,6 +9,21 @@ const leafly = (name: string, rating = 4): Strain => ({
 
 const saved = (strain: SessionStrain, startedAt = 2): Session => ({
   id: `session-${startedAt}`, date: '2026-09-12', strain, grams: 0.4, startedAt, endedAt: startedAt + 1, puffs: [],
+})
+
+test('the refreshed catalog has unique names and usable strain data', async () => {
+  const all = await loadStrains()
+  assert.equal(new Set(all.map(s => s.n.toLowerCase())).size, all.length)
+  for (const s of all) {
+    assert.ok(s.n.trim() && ['hybrid', 'indica', 'sativa'].includes(s.t), s.n)
+    assert.ok(Number.isFinite(s.r) && s.r >= 0 && s.r <= 5, s.n)
+    assert.ok(s.e.length <= 5 && s.f.length <= 3 && s.d.length <= 200, s.n)
+  }
+  for (const name of ['Blue Dream', 'Northern Lights #5', 'Super Boof', 'Permanent Marker']) {
+    const { matches, showCustom } = getStrainSuggestions(all, [], name)
+    assert.equal(matches[0]?.leafly?.n, name)
+    assert.equal(showCustom, false)
+  }
 })
 
 test('shows matching saved custom strains in the first page of a broad search', () => {

@@ -1,7 +1,7 @@
 # Puff Tracker — a puff-by-puff session log
 
 A small web app for logging cannabis sessions one puff at a time: pick a date,
-a strain (from a bundled Leafly-derived list of 2,350 strains) and the total
+a strain (from a bundled Leafly-derived list of 7,974 strains) and the total
 grams, then log how your head feels after every puff with mood taps and notes.
 Everything is timestamped. Use the app in this browser, or sign in with Google
 to sync your history and active session across devices.
@@ -157,14 +157,30 @@ Shape of a stored session:
 
 ## Strain list
 
-`src/data/strains.json` is generated from `data/cannabis.csv`, the
-"Cannabis Strains" dataset scraped from Leafly (Kaggle:
-`kingburrito666/cannabis-strains`). It carries the name, type, Leafly rating,
-effects, flavors and a one-sentence blurb per strain. Regenerate it with:
+The app loads a local snapshot when the strain picker opens. The December 8,
+2026 refresh of `data/cannabis.csv` includes 7,933 entries from
+[Hormold's Leafly export](https://huggingface.co/datasets/Hormold/leafly-full-dump-cannabis/blob/8b486d34b0df86f03d0709d057bb46ac6ebc2d53/flattened_strains.csv)
+published May 18, 2025, and 41 unmatched entries from the
+[original Kaggle dataset](https://www.kaggle.com/datasets/kingburrito666/cannabis-strains)
+published in 2017. The CSV's `Source` column gives the publication year.
+See [data attribution and licensing](public/leafly-data-license.txt).
+
+The import kept classified strains, excluded concentrate products from the
+new export, and favored the most-reviewed record for duplicate names.
+For matching Leafly slugs, it kept existing names where a rename would
+split session statistics. Ratings are rounded to one decimal. The CSV
+keeps the top effect, then the highest positive scores up to five effects
+and three flavors, and a short description when available.
+
+After updating the CSV, regenerate `src/data/strains.json` and the Leafly
+link exceptions in `src/data/leafly-slugs.json` locally with
 
 ```bash
 npm run strains
 ```
+
+This command uses only the checked-in CSV. Deploy the regenerated files with
+the app to publish a refresh.
 
 Strains that aren't in the list can be typed in as custom names.
 

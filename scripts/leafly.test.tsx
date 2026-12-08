@@ -29,6 +29,12 @@ test('restores Leafly slugs with numbered variants or strain crosses', () => {
   assert.equal(href(chemdawg), 'https://www.leafly.com/strains/chemdawg-4-x-alien-og-kush')
 })
 
+test('uses the catalog slug when the Leafly page differs from the display name', () => {
+  assert.equal(href(renderLink({ name: 'GG4', type: 'hybrid' })), 'https://www.leafly.com/strains/original-glue')
+  assert.equal(href(renderLink({ name: 'Gush Mints', type: 'hybrid' })), 'https://www.leafly.com/strains/gush-mints_jjxwupg0jdi')
+  assert.equal(href(renderLink({ name: 'GG4', type: 'hybrid', custom: true })), 'https://www.leafly.com/search?q=GG4')
+})
+
 test('encodes a custom or unusable name as a query on Leafly', () => {
   const custom = renderLink({ name: 'Blue Dream', type: 'hybrid', custom: true })
   assert.equal(href(custom), 'https://www.leafly.com/search?q=Blue+Dream')

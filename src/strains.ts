@@ -3,7 +3,7 @@ import type { Session, SessionStrain, Strain } from './types'
 let cache: Strain[] | null = null
 let pending: Promise<Strain[]> | null = null
 
-/** Lazily loads the bundled Leafly strain list (code-split, ~550 KB raw). */
+/** Load the bundled Leafly strain list only when the picker needs it. */
 export function loadStrains(): Promise<Strain[]> {
   if (cache) return Promise.resolve(cache)
   if (!pending) {
