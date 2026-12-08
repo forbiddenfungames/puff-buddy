@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { PuffCarousel } from '../components/PuffCarousel'
 import { PuffSummary } from '../components/PuffSummary'
 import { LeafMark } from '../components/Botanical'
+import { LeaflyLink } from '../components/LeaflyLink'
 import { Feed } from '../components/Feed'
 import { MoodGrid } from '../components/MoodGrid'
 import { Tally } from '../components/Tally'
@@ -144,10 +145,11 @@ export function LiveScreen({
     <div className="live">
       <header className="live-head">
         <span className="eyebrow"><LeafMark /> In your element</span>
-        <h1 className="live-strain">
+        <div className="strain-heading">
           <span className={`type-dot type-${session.strain.type}`} />
-          {session.strain.name}
-        </h1>
+          <h1 className="live-strain">{session.strain.name}</h1>
+          <LeaflyLink strain={session.strain} />
+        </div>
         <div className="live-meta">
           <span>{session.grams} g</span>
           <span className="sep">·</span>

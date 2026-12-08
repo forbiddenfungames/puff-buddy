@@ -3,10 +3,27 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { LeaflyLink } from '../src/components/LeaflyLink'
+import { LiveScreen } from '../src/screens/LiveScreen'
 import type { SessionStrain } from '../src/types'
 
 const renderLink = (strain: SessionStrain) => renderToStaticMarkup(createElement(LeaflyLink, { strain }))
 const href = (html: string) => html.match(/href="([^"]+)"/)?.[1]
+
+test('Live session shows a separate Leafly link beside the active strain heading', () => {
+  const startedAt = Date.now()
+  const noop = () => {}
+  const html = renderToStaticMarkup(createElement(LiveScreen, {
+    session: {
+      id: 'live', date: '2026-12-08', strain: { name: 'GG4', type: 'hybrid' }, grams: 1,
+      startedAt, puffs: [{ n: 1, startedAt, events: [] }],
+    },
+    onOpenDialog: noop, onCloseDialog: noop, onMood: noop, onNote: noop,
+    onRemove: noop, onAnother: noop, onDone: () => true, onDiscardPuff: () => true,
+  }))
+  const header = html.split('</header>')[0]
+  assert.match(header, /GG4<\/h1><a\b[^>]*aria-label="Open in Leafly"/)
+  assert.equal(href(header), 'https://www.leafly.com/strains/original-glue')
+})
 
 test('links a catalog strain to its Leafly page without sharing the referrer', () => {
   const html = renderLink({ name: 'Blue Dream', type: 'hybrid' })

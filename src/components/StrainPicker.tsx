@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { findExact, getStrainSuggestions, loadStrains } from '../strains'
 import { compareMoods, moodToneClass } from '../moods'
 import { TYPE_LABEL, type Session, type SessionStrain, type Strain } from '../types'
-
+import { LeaflyLink } from './LeaflyLink'
 
 export function StrainPicker({
   value,
@@ -82,7 +82,10 @@ export function StrainPicker({
       <div className="strain-card">
         <div className="strain-card-head">
           <div>
-            <div className="strain-name">{value.name}</div>
+            <div className="strain-heading">
+              <div className="strain-name">{value.name}</div>
+              <LeaflyLink strain={value} />
+            </div>
             <div className="strain-sub">
               <span className={`type-chip type-${value.type}`}>{TYPE_LABEL[value.type]}</span>
               {full && full.r > 0 && <span className="strain-rating">{full.r.toFixed(1)}★ on Leafly</span>}

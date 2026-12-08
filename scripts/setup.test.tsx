@@ -52,6 +52,21 @@ test('the form has plain labels and never uses history as a substitute for enter
 
 const custom = { name: 'My Garden', type: 'unknown', custom: true } as const
 
+test('New session links to Leafly only for the selected strain', () => {
+  assert.doesNotMatch(setup(), /Open in Leafly/)
+
+  saveSetupDraft({ strain: { name: 'Blue Dream', type: 'hybrid' } })
+  const html = setup()
+  assert.match(html, /aria-label="Open in Leafly"/)
+  assert.match(html, /href="https:\/\/www\.leafly\.com\/strains\/blue-dream"/)
+
+  saveSetupDraft({ query: 'My' })
+  assert.doesNotMatch(setup(), /Open in Leafly/)
+
+  saveSetupDraft({ strain: custom, query: null })
+  assert.match(setup(), /href="https:\/\/www\.leafly\.com\/search\?q=My\+Garden"/)
+})
+
 test('refresh restores edits before starting a session, even when history changes', () => {
   saveSetupDraft({ strain: custom, query: null })
   saveSetupDraft({ grams: '0,37' })

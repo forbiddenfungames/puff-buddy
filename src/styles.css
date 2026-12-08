@@ -180,6 +180,7 @@ input[type='date'].input { min-height: 49px; }
 .picker-empty { padding: 10px; color: var(--ink-3); font-size: 14px; }
 .strain-card { background: #edf1df; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 14px; animation: appear 0.3s ease both; }
 .strain-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.strain-card-head .strain-heading { margin: 0; }
 .strain-name { font-family: var(--font-display); font-weight: 700; font-size: 24px; letter-spacing: -0.03em; line-height: 1.1; overflow-wrap: anywhere; }
 .strain-sub { display: flex; gap: 10px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .strain-rating { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
@@ -192,7 +193,8 @@ input[type='date'].input { min-height: 49px; }
 
 /* Live session and cooling puff timer */
 .live-head { padding: 22px; background: var(--lime); border: 1.5px solid var(--ink); border-radius: var(--radius); box-shadow: 3px 4px 0 var(--ink); }
-.live-strain { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -0.03em; display: flex; align-items: center; gap: 10px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.live-head .strain-heading { margin-bottom: 0; }
+.live-strain { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -0.03em; margin: 0; overflow-wrap: anywhere; }
 .live-meta { color: var(--ink-2); font-size: 13px; margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
 .live-tally { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; margin-top: 10px; }
 .tally { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
