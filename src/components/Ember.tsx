@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { fmtTimer } from '../time'
-import { LeafMark } from './Botanical'
+import { AppLogo } from './AppLogo'
 
 /** How long the glow takes to fade from fresh to dim. */
 const FADE_MS = 15 * 60 * 1000
@@ -16,7 +16,7 @@ export function Ember({ n, startedAt, endedAt, now }: { n: number; startedAt: nu
   return (
     <div className={'ember' + (endedAt !== undefined ? ' is-ended' : '')} style={style}>
       <div className="ember-glow" aria-hidden="true" />
-      <LeafMark className="ember-leaf" />
+      <AppLogo className="ember-leaf" size={55} />
       <div className="ember-core" key={n}>
         <div className="ember-label">Puff</div>
         <div className="ember-num">{n}</div>

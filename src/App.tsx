@@ -10,7 +10,7 @@ import { useStore } from './useStore'
 import { useAuth, type AuthState } from './cloud/useAuth'
 import type { useCloudStore } from './cloud/useCloudStore'
 import { SyncBar } from './components/SyncBar'
-import { LeafMark } from './components/Botanical'
+import { AppLogo } from './components/AppLogo'
 import { emptyHistorySearch } from './historySearch'
 import type { Store } from './types'
 import { useNavigation } from './useNavigation'
@@ -135,7 +135,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
     <div className="app">
       <header className="topbar">
         <button type="button" className="brand" onClick={() => setView({ name: 'session' })} aria-label={`Puff Tracker — ${live ? 'Live session' : 'New session'}`}>
-          <span className="brand-mark"><LeafMark /></span>
+          <AppLogo className="brand-mark" size={47} />
           <span className="brand-name">puff<span className="brand-sub">tracker</span></span>
           {live && <span className="brand-live" title="Session in progress" />}
         </button>
@@ -170,7 +170,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings'} aria-busy={busy}>{content}</fieldset>
       </main>
       <div className="app-footer">
-        <span className="app-footer-tagline"><LeafMark /> Your strain. Your pace. Your space.</span>
+        <span className="app-footer-tagline"><AppLogo size={20} /> Your strain. Your pace. Your space.</span>
         <span className="app-footer-build">
           v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
         </span>

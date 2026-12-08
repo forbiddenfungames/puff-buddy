@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BudMascot, LeafMark } from '../components/Botanical'
+import { AppLogo } from '../components/AppLogo'
 import { StrainPicker } from '../components/StrainPicker'
 import { formatGrams, parseGrams } from '../grams'
 import { loadSetupDraft, saveSetupDraft, type SetupDraft } from '../setupDraft'
@@ -38,7 +38,7 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
         <h1 className="hero-title" id="welcome-title">A little bud.<br />A little <span>clarity.</span></h1>
         <p className="hero-copy">Get to know your green. Keep track of your strains, puffs, and how you feel along the way.</p>
         <div className="mascot-scene">
-          <BudMascot />
+          <img src="./mascot.webp" alt="" width={230} height={230} draggable={false} />
           <span className="mascot-sticker">stay curious, bud <span aria-hidden="true">✳</span></span>
         </div>
         <div className="intro-caption"><span aria-hidden="true">✦</span> A little more mindful, one puff at a time.</div>
@@ -53,7 +53,7 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
       >
         <div className="setup-heading">
           <div><span className="eyebrow">New session</span><h2 className="h-display">Set the scene.</h2></div>
-          <span className="form-stamp"><LeafMark /></span>
+          <AppLogo size={48} />
         </div>
         <p className="lede">The details now. The feels as you go.</p>
 
@@ -94,7 +94,7 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
 
         <div className="setup-cta">
           <button type="submit" className="btn btn-primary btn-xl" disabled={!valid} aria-describedby="setup-hint">
-            <LeafMark /> I got a puff <span className="button-arrow" aria-hidden="true">↗</span>
+            <AppLogo /> I got a puff <span className="button-arrow" aria-hidden="true">↗</span>
           </button>
           <p className="hint" id="setup-hint">
             {invalidGrams ? 'Enter a positive amount, like 0.5 or 0,5.'

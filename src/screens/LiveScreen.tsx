@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PuffCarousel } from '../components/PuffCarousel'
 import { PuffSummary } from '../components/PuffSummary'
-import { LeafMark } from '../components/Botanical'
+import { AppLogo } from '../components/AppLogo'
 import { LeaflyLink } from '../components/LeaflyLink'
 import { Feed } from '../components/Feed'
 import { MoodGrid } from '../components/MoodGrid'
@@ -145,7 +145,7 @@ export function LiveScreen({
   return (
     <div className="live">
       <header className="live-head">
-        <span className="eyebrow"><LeafMark /> In your element</span>
+        <span className="eyebrow"><AppLogo size={21} /> In your element</span>
         <div className="strain-heading">
           <span className={`type-dot type-${session.strain.type}`} />
           <h1 className="live-strain">{session.strain.name}</h1>
@@ -238,7 +238,7 @@ export function LiveScreen({
       <div className="actionbar">
         <div className="actionbar-inner">
           <button type="button" className="btn btn-primary btn-xl" onClick={another}>
-            <LeafMark /> Another puff
+            <AppLogo /> Another puff
           </button>
           <button type="button" className="btn btn-secondary btn-xl" onClick={() => onOpenDialog({ name: 'finish', id: session.id })}>
             I am done!

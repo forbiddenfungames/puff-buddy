@@ -3,7 +3,7 @@ import { formatTotalGrams } from '../grams'
 import { historyStats, sortStrains, type SessionTotals, type StrainSort } from '../stats'
 import { fmtMinutes } from '../time'
 import type { Session } from '../types'
-import { BudMascot } from './Botanical'
+import { AppLogo } from './AppLogo'
 
 const metrics = [
   { key: 'sessions', label: 'Sessions' },
@@ -37,7 +37,7 @@ export function HistoryStatistics({ sessions, sort, onSort, onSelectStrain }: {
   if (!sessions.length) {
     return (
       <div className="empty">
-        <BudMascot />
+        <AppLogo size={124} />
         <h2 className="empty-title">No statistics yet</h2>
         <p>Finish your first session to see your totals and a breakdown by strain.</p>
       </div>

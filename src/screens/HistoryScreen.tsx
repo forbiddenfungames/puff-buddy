@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { BudMascot, LeafMark } from '../components/Botanical'
+import { AppLogo } from '../components/AppLogo'
 import { HistoryStatistics } from '../components/HistoryStatistics'
 import { LeaflyLink } from '../components/LeaflyLink'
 import { MoodTotals } from '../components/MoodTotals'
@@ -279,7 +279,7 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
           {strain && (
             <button type="button" className="history-filter" aria-label={`Clear strain filter for ${strain}`}
               onClick={() => onStrainChange()}>
-              <LeafMark /><span>{strain}</span><span aria-hidden="true">×</span>
+              <AppLogo size={20} /><span>{strain}</span><span aria-hidden="true">×</span>
             </button>
           )}
           {emotions.map(emotion => (
@@ -308,7 +308,7 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
       )}
       {!filtering && !sessions.length && (
         <div className="empty">
-          <BudMascot />
+          <AppLogo size={124} />
           <p className="empty-title">Room to grow.</p>
           <p>{active ? 'Your first session is in progress. Finished sessions land here.' : 'Start one from the New session tab. Finished sessions land here.'}</p>
         </div>

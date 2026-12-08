@@ -115,8 +115,8 @@ test('only the selected strain filter has a leaf before its name', () => {
   const html = history([session], null, '', 'sessions', 'Blue Dream', ['first'], [{ emoji: '😄', label: 'Happy' }])
   const filters = html.match(/<button[^>]*class="history-filter"[^>]*>.*?<\/button>/g) ?? []
   assert.equal(filters.length, 3)
-  assert.match(filters[0], /Clear strain filter for Blue Dream".*<svg[^>]*aria-hidden="true".*<\/svg>.*Blue Dream/)
-  assert.doesNotMatch(filters.slice(1).join(''), /<svg/)
+  assert.match(filters[0], /Clear strain filter for Blue Dream".*<img[^>]*src="\.\/puff-tracker\.svg"[^>]*alt="".*Blue Dream/)
+  assert.doesNotMatch(filters.slice(1).join(''), /<img|<svg/)
 })
 
 test('the unnamed statistics group and filters with no remaining sessions are usable', () => {
