@@ -60,6 +60,7 @@
         <nav aria-label="On this page">
           <a href="#journal">Journal</a>
           <a href="#google">Google sign-in</a>
+          <a href="#protection">Data protection</a>
           <a href="#sharing">Sharing</a>
           <a href="#controls">Export and deletion</a>
           <a href="#contact">Contact</a>
@@ -69,33 +70,40 @@
           <h2>What you record</h2>
           <p>Entries can include dates, times, strains, amounts, individual puffs, moods and notes. Puff Tracker uses these details to show your session timeline, history and statistics. These records can reveal sensitive information about you.</p>
           <p><strong>While signed out,</strong> the app saves guest entries and unfinished setup details in this browser. Anyone using the same browser profile can see them. Signing in leaves guest history on the device unless you choose <strong>Upload guest history</strong> in Settings.</p>
-          <p><strong>While signed in,</strong> new entries, imported journals and guest records you choose to upload sync to Google Cloud Firestore under your Firebase user ID. Access rules restrict each user to their own account. Authorized project administrators can access cloud records. Journals are not end-to-end encrypted.</p>
+          <p><strong>While signed in,</strong> new entries, imported journals and guest records you choose to upload sync to Google Cloud Firestore under your Firebase user ID. You can then access them on other devices by signing in with the same Google account.</p>
         </section>
 
         <section id="google">
-          <h2>Google sign-in and sync</h2>
-          <p>When you sign in, Google shares an account identifier, email address and basic profile information such as your name and profile picture with Firebase Authentication. Firebase stores this information for the life of your Puff Tracker account. We use your identity to authenticate you, show which account will receive an upload, and give you access to your synced journal. Puff Tracker never receives your Google password.</p>
-          <p>You stay signed in for the browser tab session. The app normally keeps synced entries in memory. Selecting <strong>Keep an offline copy on this trusted device</strong> allows the browser to retain a local database and setup drafts. Interrupted uploads can leave recovery copies in this browser even without that option.</p>
-          <p>We limit our use of Google account data to providing and protecting these features. Puff Tracker does not sell your data or use it for advertising or AI training. See the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+          <h2>Google sign-in and the data we access</h2>
+          <p>Google sign-in is optional. When you choose it, Google shares your account identifier, email address and basic profile information, which can include your name and profile picture URL, with Firebase Authentication. Puff Tracker receives these details through Firebase. We never receive your Google password or request access to your Gmail messages, contacts, Drive files or Google Photos library.</p>
+          <p>Firebase Authentication verifies your identity and provides a user ID and sign-in tokens. Puff Tracker uses them to open your journal, restrict access to your records and confirm your identity again before account deletion. We show your email in Settings and before a guest upload so you can check the destination. The app does not add your Google name, email or profile picture to your entries or session summaries.</p>
+        </section>
+
+        <section id="protection">
+          <h2>How we store and protect your data</h2>
+          <p>Firebase Authentication stores your account details. Cloud Firestore stores synced journal entries separately under your Firebase user ID. Both services encrypt data in transit using HTTPS and at rest on Google’s servers. Firestore rules limit signed-in users to their own records. Authorized project administrators can access cloud records. Journals are not end-to-end encrypted.</p>
+          <p>The app keeps your sign-in session in the browser tab or in memory. Synced entries normally stay in memory on your device. Selecting <strong>Keep an offline copy on this trusted device</strong> lets the browser retain a local database and setup drafts. Interrupted uploads can leave recovery copies in this browser even without that option. Avoid saving offline copies on a shared device.</p>
         </section>
 
         <section id="sharing">
-          <h2>Hosting, services and sharing</h2>
-          <p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> hosts the site and logs visitor IP addresses for security. The app can contact Google services even before sign-in. <a href="https://firebase.google.com/support/privacy">Firebase</a> processes technical information such as IP addresses and browser details for authentication and security. If enabled, App Check uses Google reCAPTCHA Enterprise to detect abuse.</p>
+          <h2>Who receives your data and why</h2>
+          <p><strong>Google account data.</strong> Forbidden Fun Games uses Google’s Firebase services to handle sign-in, protect accounts and sync journals. Puff Tracker does not send your Google account data to other users, advertisers, data brokers or Leafly. We do not sell your information or use it for advertising or AI training. We follow the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements, when using or transferring data received from Google APIs.</p>
+          <p><strong>Hosting and security.</strong> <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> hosts the site and logs visitor IP addresses for security. The journal can contact Google services even before sign-in. <a href="https://firebase.google.com/support/privacy">Firebase</a> processes technical information such as IP addresses and browser details for authentication and security. If enabled, App Check uses Google reCAPTCHA Enterprise to detect abuse.</p>
           <p>Strain searches use a catalog bundled with the app. If you open a Leafly link, your browser sends Leafly the strain or custom search term. Leafly handles that request under its own privacy policy.</p>
-          <p>A shared session can reveal times, strains and moods. Notes are off by default in the share preview. Full exports and clipboard copies can include notes and are unencrypted. Check what you share and who can open the destination.</p>
+          <p><strong>Sharing you choose.</strong> Your browser creates a text or image summary from the selected session. The app or person you share it with can see times, strains, amounts and moods. Notes are off by default in the share preview. Full exports and clipboard copies can include notes and are unencrypted. Check what you share and who can open the destination.</p>
         </section>
 
         <section id="controls">
-          <h2>Keeping, exporting and deleting data</h2>
-          <p>There is no automatic expiration date for journal entries. Browser data can also disappear if you clear site storage or your browser removes it. To keep a copy, open <strong>Settings → Your data → Export backup (JSON)</strong>. Export guest and account journals separately.</p>
+          <h2>Data retention, export and deletion</h2>
+          <p><strong>Google account information.</strong> Firebase Authentication keeps your sign-in information until you delete your Puff Tracker account. According to <a href="https://firebase.google.com/support/privacy">Firebase’s retention policy</a>, it keeps logged IP addresses for a few weeks and removes other authentication information from its live systems and backups within 180 days of the deletion request. This time frame applies to authentication data only.</p>
+          <p><strong>Journal entries.</strong> Synced entries stay in your account until you delete them or the account. Guest entries have no automatic expiration date. Browser data can disappear if you clear site storage or your browser removes it. To keep a copy, open <strong>Settings → Your data → Export backup (JSON)</strong>. Export guest and account journals separately.</p>
           <p>Under <strong>Settings → Privacy &amp; storage</strong> you can choose what to remove.</p>
           <ul>
             <li><strong>Clear device history</strong> removes this browser’s guest journal and setup draft while signed out.</li>
             <li><strong>Forget this device</strong> signs you out and attempts to clear local account copies and the app’s offline database for all accounts in this browser. Let changes sync and close other tabs first. Ordinary sign-out can leave offline and recovery copies behind.</li>
             <li><strong>Delete account</strong> asks you to verify your Google identity again. It removes the synced journal and Puff Tracker login and attempts to clear local account copies. Your Google account stays intact. If deletion is interrupted, reconnect and retry.</li>
           </ul>
-          <p>After a synced deletion, the live database keeps minimal record identifiers to prevent old copies from restoring deleted content. After account deletion, an ID marker remains indefinitely to block writes from old logins. Deleting your account leaves guest history, downloads, shared copies and other devices’ caches untouched. Service providers may retain logs or backups under their own retention policies.</p>
+          <p>After a synced deletion, the live database keeps minimal record identifiers to prevent old copies from restoring deleted content. After account deletion, a Firebase user ID marker remains indefinitely in Firestore to block writes from old logins. This marker contains no journal content. Deleting your account leaves guest history, downloads, shared copies and other devices’ caches untouched. Service providers may retain logs or backups under their own retention policies.</p>
           <p>You can also remove the sign-in connection in your <a href="https://myaccount.google.com/connections">Google Account</a>. Removing the connection alone leaves your Puff Tracker data in place. To erase it, use <strong>Delete account</strong> in Puff Tracker first.</p>
         </section>
 
@@ -107,6 +115,7 @@
       </main>
       <footer>
         <span>Puff Tracker by Forbidden Fun Games</span>
+        <a href="./about.html">About Puff Tracker</a>
         <a href="./">Back to the journal</a>
       </footer>
     </div>

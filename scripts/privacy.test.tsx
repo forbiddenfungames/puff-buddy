@@ -10,6 +10,34 @@ import { SessionDetail } from '../src/screens/SessionDetail'
 import type { Store } from '../src/types'
 import type { AuthState } from '../src/cloud/useAuth'
 
+test('the public overview explains the journal and links to it without running the app', () => {
+  const about = readFileSync(new URL('../public/about.html', import.meta.url), 'utf8')
+  const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(about, /<script\b|<form\b|http-equiv=["']refresh/i)
+  assert.match(about, /Puff Tracker/)
+  assert.match(about, /cannabis journal/i)
+  assert.match(about, /No account required/i)
+  assert.match(about, /Google sign-in is optional/i)
+  assert.match(about, /Firebase/)
+  assert.match(about, /<a\b[^>]*href="\.\/"[^>]*>Open journal/)
+  for (const html of [home, policy]) {
+    assert.match(html, /<a\b[^>]*href="\.\/about\.html"[^>]*>About Puff Tracker<\/a>/)
+  }
+})
+
+test('the policy describes Google data access, recipients, protection and retention', () => {
+  const html = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
+  assert.match(html, /email address/i)
+  assert.match(html, /profile picture/i)
+  assert.match(html, /Firebase Authentication/)
+  assert.match(html, /encrypt[^.]*HTTPS/i)
+  assert.match(html, /at rest/i)
+  assert.match(html, /180 days/)
+  assert.match(html, /ID marker remains indefinitely/)
+  assert.match(html, /https:\/\/myaccount\.google\.com\/connections/)
+})
+
 test('the public policy is a standalone page with data controls and a contact address', () => {
   const html = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
   assert.match(html, /<h1[^>]*>Privacy Policy<\/h1>/i)
@@ -21,10 +49,11 @@ test('the public policy is a standalone page with data controls and a contact ad
   assert.doesNotMatch(html, /<script\b|http-equiv=["']refresh/i)
 })
 
-test('the initial HTML and Google sign-in both link directly to the same policy under the Pages base path', () => {
+test('the journal, overview and Google sign-in link directly to the same policy on both hosts', () => {
   const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const about = readFileSync(new URL('../public/about.html', import.meta.url), 'utf8')
   const panel = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} />)
-  for (const html of [home, panel]) {
+  for (const html of [home, panel, about]) {
     const link = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Privacy Policy<\/a>/i)
     assert.ok(link, 'Missing public Privacy Policy link')
     for (const base of ['/', '/puff-tracker/']) {
@@ -32,8 +61,10 @@ test('the initial HTML and Google sign-in both link directly to the same policy 
       assert.equal(location.href, 'https://example.test' + base + 'privacy.html')
     }
     // Opening the policy must keep any pending journal changes in the current tab.
-    assert.match(link[0], /target="_blank"/)
-    assert.match(link[0], /rel="noopener noreferrer"/)
+    if (html !== about) {
+      assert.match(link[0], /target="_blank"/)
+      assert.match(link[0], /rel="noopener noreferrer"/)
+    }
   }
 })
 
