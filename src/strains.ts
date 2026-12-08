@@ -15,12 +15,13 @@ export function loadStrains(): Promise<Strain[]> {
   return pending
 }
 
-function norm(name: string): string {
+/** Shared identity for strain selection and statistics. */
+export function strainKey(name: string): string {
   const folded = name.normalize('NFKC').toLowerCase().trim()
   return folded.replace(/[^\p{L}\p{M}\p{N}\p{S}#]+/gu, ' ').trim() || folded
 }
 
-function matchScore(name: string, query: string, words: string[]): number {
+export function strainMatchScore(name: string, query: string, words: string[]): number {
   if (name === query) return 0
   if (name.startsWith(query)) return 1
   if (name.includes(' ' + query)) return 2
@@ -31,12 +32,12 @@ function matchScore(name: string, query: string, words: string[]): number {
 
 /** Ranked search: exact > prefix > word prefix > substring > all words present. */
 export function searchStrains(all: Strain[], query: string, limit = 8): Strain[] {
-  const q = norm(query)
+  const q = strainKey(query)
   if (!q) return []
   const words = q.split(' ')
   const scored: { s: Strain; score: number }[] = []
   for (const s of all) {
-    const score = matchScore(norm(s.n), q, words)
+    const score = strainMatchScore(strainKey(s.n), q, words)
     if (score >= 0) scored.push({ s, score })
   }
   scored.sort((a, b) => a.score - b.score || b.s.r - a.s.r || a.s.n.localeCompare(b.s.n))
@@ -44,8 +45,8 @@ export function searchStrains(all: Strain[], query: string, limit = 8): Strain[]
 }
 
 export function findExact(all: Strain[], name: string): Strain | undefined {
-  const q = norm(name)
-  return all.find(s => norm(s.n) === q)
+  const q = strainKey(name)
+  return all.find(s => strainKey(s.n) === q)
 }
 
 type StrainSuggestion = { strain: SessionStrain; leafly?: Strain }
@@ -60,15 +61,15 @@ export function getStrainSuggestions(all: Strain[], sessions: readonly Pick<Sess
   const trimmed = query.trim()
   if (!trimmed) return { matches: all.map(catalogSuggestion), showCustom: false }
 
-  const q = norm(trimmed)
+  const q = strainKey(trimmed)
   const words = q.split(' ')
   const customMatches: { strain: SessionStrain; score: number }[] = []
   const customNames = new Set<string>()
   for (const { strain } of sessions) {
     if (!strain.custom) continue
-    const name = norm(strain.name)
+    const name = strainKey(strain.name)
     if (customNames.has(name)) continue
-    const score = matchScore(name, q, words)
+    const score = strainMatchScore(name, q, words)
     if (score < 0) continue
     customNames.add(name)
     customMatches.push({ strain, score })
@@ -77,11 +78,11 @@ export function getStrainSuggestions(all: Strain[], sessions: readonly Pick<Sess
 
   const matches: StrainSuggestion[] = customMatches.map(({ strain }) => ({ strain }))
   for (const s of searchStrains(all, trimmed, all.length)) {
-    const name = norm(s.n)
+    const name = strainKey(s.n)
     if (customNames.has(name)) continue
     if (name === q) matches.unshift(catalogSuggestion(s))
     else matches.push(catalogSuggestion(s))
   }
-  const exact = matches.length > 0 && norm(matches[0].strain.name) === q
+  const exact = matches.length > 0 && strainKey(matches[0].strain.name) === q
   return { matches, showCustom: trimmed.length > 1 && !exact }
 }

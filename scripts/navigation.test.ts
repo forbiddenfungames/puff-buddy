@@ -55,6 +55,62 @@ test('repeated tab taps add no entries and Back can leave the app at the root', 
   assert.equal(browser.location.origin, 'https://outside.example')
 })
 
+test('History statistics survives reload and Back without taking over a session ID', () => {
+  const browser = browserHistory()
+  navigate(browser, { name: 'history' })
+  const stats: View = { name: 'history', tab: 'statistics' }
+  navigate(browser, stats)
+  assert.deepEqual(readView(browser), stats)
+  assert.deepEqual(readView(browserHistory(browser.location.href)), stats)
+  browser.history.back()
+  assert.deepEqual(readView(browser), { name: 'history' })
+  browser.history.forward()
+  assert.deepEqual(readView(browser), stats)
+  assert.deepEqual(parseView('#/history/statistics'), { name: 'detail', id: 'statistics' })
+})
+
+test('a strain selected in Statistics survives reload, Back and Forward', () => {
+  const browser = browserHistory()
+  const stats: View = { name: 'history', tab: 'statistics' }
+  const filtered: View = { name: 'history', strain: '雪 #4/A+B 25% & Co' }
+  navigate(browser, stats)
+  navigate(browser, filtered)
+  assert.equal(browser.location.hash, '#/history?strain=%E9%9B%AA%20%234%2FA%2BB%2025%25%20%26%20Co')
+  assert.deepEqual(readView(browserHistory(browser.location.href)), filtered)
+  browser.history.back()
+  assert.deepEqual(readView(browser), stats)
+  browser.history.forward()
+  assert.deepEqual(readView(browser), filtered)
+})
+
+test('empty strain filters open Sessions and malformed links fall back safely', () => {
+  for (const hash of ['#/history?strain=', '#/history?strain=%20%20']) {
+    assert.deepEqual(parseView(hash), { name: 'history' })
+  }
+  assert.equal(viewPath({ name: 'history', strain: '  ' }), '#/history')
+  assert.deepEqual(parseView('#/history?strain=%E0%A4%A'), { name: 'session' })
+  assert.deepEqual(parseView('#/history/strain%3Da'), { name: 'detail', id: 'strain=a' })
+})
+
+test('the History button returns from details or edit to the nearest filtered Sessions list', () => {
+  const browser = browserHistory()
+  const stats: View = { name: 'history', tab: 'statistics' }
+  const filtered: View = { name: 'history', strain: 'Blue Dream' }
+  navigate(browser, { name: 'history' })
+  navigate(browser, stats)
+  navigate(browser, filtered)
+  navigate(browser, { name: 'detail', id: 'saved' })
+  backTo(browser, { name: 'history' })
+  assert.deepEqual(readView(browser), filtered)
+  browser.history.forward()
+  assert.deepEqual(readView(browser), { name: 'detail', id: 'saved' })
+  navigate(browser, { name: 'detail', id: 'saved', editing: true })
+  backTo(browser, { name: 'history' })
+  assert.deepEqual(readView(browser), filtered)
+  browser.history.back()
+  assert.deepEqual(readView(browser), stats)
+})
+
 test('edit cancellation and the History button consume their entries without a navigation loop', () => {
   const browser = browserHistory()
   navigate(browser, { name: 'history' })

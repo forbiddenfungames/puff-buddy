@@ -1,17 +1,24 @@
 export type LiveDialog = { name: 'finish'; id: string } | { name: 'discard'; id: string; puff: number }
+export type HistoryTab = 'sessions' | 'statistics'
 export type View =
   | { name: 'session'; dialog?: LiveDialog }
-  | { name: 'history' }
+  | { name: 'history'; tab?: HistoryTab; strain?: string }
   | { name: 'settings' }
   | { name: 'detail'; id: string; justFinished?: boolean; editing?: boolean }
 
 type Browser = Pick<Window, 'location' | 'history'>
 type Entry = { path: string; parents: string[]; justFinished?: boolean }
 
+const strainPrefix = '#/history?strain='
+
 // Hash routes also work on static hosts such as GitHub Pages, including reloads.
 export function viewPath(view: View): string {
   if (view.name === 'settings') return '#/settings'
-  if (view.name === 'history') return '#/history'
+  if (view.name === 'history') {
+    if (view.tab === 'statistics') return '#/history?tab=statistics'
+    const strain = view.strain?.trim()
+    return strain ? strainPrefix + encodeURIComponent(strain) : '#/history'
+  }
   if (view.name === 'detail') return `#/history/${encodeURIComponent(view.id)}${view.editing ? '/edit' : ''}`
   const dialog = view.dialog
   return dialog
@@ -21,6 +28,12 @@ export function viewPath(view: View): string {
 
 export function parseView(hash: string): View {
   try {
+    // Keep every #/history/<id> available for imported sessions.
+    if (hash === '#/history?tab=statistics') return { name: 'history', tab: 'statistics' }
+    if (hash.startsWith(strainPrefix)) {
+      const strain = decodeURIComponent(hash.slice(strainPrefix.length)).trim()
+      return strain ? { name: 'history', strain } : { name: 'history' }
+    }
     const parts = hash.replace(/^#\//, '').split('/').map(decodeURIComponent)
     if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings' }
     if (parts[0] === 'history') {
@@ -71,10 +84,12 @@ export function navigate(browser: Browser, view: View, replace = false): View {
 export function backTo(browser: Browser, fallback: View): View | undefined {
   // App Back/Cancel buttons consume the matching entry instead of creating a loop.
   const parents = currentEntry(browser)?.parents ?? []
-  const parentIndex = parents.lastIndexOf(viewPath(fallback))
-  if (parentIndex !== -1) {
-    browser.history.go(parentIndex - parents.length)
-    return undefined
+  const target = viewPath(fallback)
+  for (let i = parents.length - 1; i >= 0; i--) {
+    if (parents[i] === target || (target === '#/history' && parents[i].startsWith(strainPrefix))) {
+      browser.history.go(i - parents.length)
+      return undefined
+    }
   }
   // Direct links have no known in-app parent; never send them to another website.
   return navigate(browser, fallback, true)

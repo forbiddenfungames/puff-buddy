@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { matchSession, searchTerms, sessionSearchIndex } from '../src/historySearch'
+import { commitHistorySearch, matchSession, searchHistory, searchTerms, sessionSearchIndex } from '../src/historySearch'
 import type { Session } from '../src/types'
 
 const start = new Date(2026, 8, 12, 14, 20).getTime()
@@ -33,6 +33,28 @@ const session: Session = {
     },
   ],
 }
+
+test('Enter moves the whole search into one filter and keeps selected emotions', () => {
+  const emotions = [{ label: 'Talkative', emoji: '🗣️' }]
+  const first = commitHistorySearch({ query: '  Crème   Brûlée ', filters: [], emotions })
+  assert.deepEqual(first, { query: '', filters: ['Crème Brûlée'], emotions })
+  assert.deepEqual(commitHistorySearch({ ...first, query: '2 puffs' }), {
+    query: '', filters: ['Crème Brûlée', '2 puffs'], emotions,
+  })
+  for (const query of ['   ', '', 'CREME BRULEE']) {
+    assert.deepEqual(commitHistorySearch({ ...first, query }), first)
+  }
+})
+
+test('emotion suggestions keep distinct recorded labels even when they share an emoji', () => {
+  const talkativeOnly = { ...session, id: 'one', puffs: session.puffs.slice(0, 1) }
+  const index = new Map([session, talkativeOnly].map(s => [s, sessionSearchIndex(s)]))
+  const { emotionSuggestions } = searchHistory(index, [], searchTerms('🗣'), [])
+  assert.deepEqual(emotionSuggestions.map(m => m.label), ['Talkative', 'Chatty'])
+  const selected = searchHistory(index, [], searchTerms('🗣'), [emotionSuggestions[1]])
+  assert.deepEqual([...selected.matches.keys()], [session])
+  assert.deepEqual(selected.emotionSuggestions.map(m => m.label), ['Talkative'])
+})
 
 test('matches session metadata in displayed and compact formats', () => {
   const index = sessionSearchIndex(session)

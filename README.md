@@ -83,8 +83,16 @@ that value (or drop it) in the workflow.
    or in the future. Choose **Keep going** to return to the live session.
 5. **History** shows each session's puff count, labeled moods and notes, with
    the earliest note first. Search across strains, moods, emojis, notes, dates,
-   times and amounts. All search terms must match the same session. Matching
-   text is highlighted on the cards.
+   times and amounts. Choose a suggested strain to filter by its exact name.
+   For example, choosing **Amnesia** excludes **Amnesia Haze**. Type an emotion
+   or emoji and choose a suggestion such as **😄 Happy** to see sessions where
+   you recorded that emotion. A mention in a note alone won't count. You can
+   combine several emotions with a strain and keywords. Press **↓** to focus
+   the suggestions and **Enter** to choose one.
+   Press **Enter** in the search bar to keep your text as a green keyword filter
+   below the search bar, then type again to narrow the results. Use the × on
+   a filter to remove it. All terms must match the same session. Yellow
+   highlights apply only to text currently in the search bar.
    Numbers on the timeline mark puff starts. Their spacing shows elapsed time.
    Positive moods appear in green and negative moods in red. Repeated taps of
    the same emoji within a minute of the first tap share a count. Nearby notes
@@ -101,6 +109,14 @@ that value (or drop it) in the workflow.
    reopens the last remaining puff, or starts a new one if none remain. Finish
    any active session first. **Delete session** asks for confirmation before
    removing the entire session.
+6. **History → Statistics** shows all-time totals and a breakdown by strain
+   for finished sessions. It shows sessions, puffs, grams, elapsed time, notes
+   and each positive or negative mood tap, including repeats. Strains with the
+   most sessions appear first. Select any column heading to sort, then select
+   it again to reverse the order. The arrow shows the current direction.
+   Select a strain name to open **Sessions** with just that strain’s finished
+   sessions. Search within those results or use the × beside the strain name
+   to remove the filter. Searches leave the all-time totals unchanged.
 
 If you reload mid-session, the live session is restored and the timers keep
 running from the original timestamps.

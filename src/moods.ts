@@ -54,11 +54,21 @@ export const MOODS: Mood[] = [
   { emoji: '💓', label: 'Palpitation', tone: 'negative' },
 ]
 
-/** Derive display colors without changing saved events; unknown imported labels stay neutral. */
+const tones = new Map(MOODS.map(m => [m.label, m.tone]))
+const legacyLabels = new Map([
+  ['Withdrawn', 'Silent'],
+  ['Forgetfulness', 'Forgetful'],
+  ['Forgetfull', 'Forgetful'],
+  ['Impotence', 'Impotent'],
+])
+
+/** Resolve saved labels without rewriting history or guessing at unknown imports. */
+export function moodTone(label: string): Mood['tone'] | undefined {
+  return tones.get(legacyLabels.get(label) ?? label)
+}
+
 export function moodToneClass(label: string): string {
-  const currentLabel = label === 'Withdrawn' ? 'Silent' : (label === 'Forgetfulness' || label === 'Forgetfull') ? 'Forgetful' : label === 'Impotence' ? 'Impotent' : label
-  const mood = MOODS.find(m => m.label === currentLabel)
-  return `effect-${mood?.tone ?? 'neutral'}`
+  return `effect-${moodTone(label) ?? 'neutral'}`
 }
 
 /** Shared display order: Good, then Bad, in the same order as the picker. */

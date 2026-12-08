@@ -1,12 +1,18 @@
-import { useMemo, useRef, useState } from 'react'
-import { BudMascot } from '../components/Botanical'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { BudMascot, LeafMark } from '../components/Botanical'
+import { HistoryStatistics } from '../components/HistoryStatistics'
 import { LeaflyLink } from '../components/LeaflyLink'
 import { MoodTotals } from '../components/MoodTotals'
 import { SearchHighlight } from '../components/SearchHighlight'
 import { SessionTimeline } from '../components/SessionTimeline'
 import { ShareSessionDialog } from '../components/ShareSessionDialog'
-import { matchSession, searchTerms, sessionSearchIndex } from '../historySearch'
-import { sessionMoods } from '../stats'
+import {
+  commitHistorySearch, emptyHistorySearch, historyStrainSuggestions, searchHistory,
+  searchTerms, sessionSearchIndex, type HistorySearch,
+} from '../historySearch'
+import type { HistoryTab } from '../navigation'
+import { defaultStrainSort, historyStrainName, nextStrainSort, sessionMoods } from '../stats'
+import { strainKey } from '../strains'
 import { fmtClock, fmtDate, fmtMinutes } from '../time'
 import { TYPE_LABEL, type Session, type Store } from '../types'
 
@@ -107,65 +113,197 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit }: {
   )
 }
 
-export function HistoryScreen({ store, query, onQueryChange, onOpenActive, onEdit }: {
+interface SessionListProps {
   store: Store
-  query: string
-  onQueryChange: (query: string) => void
+  strain?: string
+  onStrainChange: (strain?: string) => void
+  search: HistorySearch
+  onSearchChange: (search: HistorySearch) => void
   onOpenActive: () => void
   onEdit: (id: string) => void
+}
+
+export function HistoryScreen({ tab = 'sessions', onTabChange, ...list }: SessionListProps & {
+  tab?: HistoryTab
+  onTabChange: (tab: HistoryTab) => void
 }) {
-  const search = useRef<HTMLInputElement>(null)
-  const terms = useMemo(() => searchTerms(query), [query])
-  const filtering = terms.length > 0
-  const index = useMemo(() => {
-    if (!filtering) return null
-    const entries = new Map(store.sessions.map(s => [s, sessionSearchIndex(s)]))
-    if (store.active) entries.set(store.active, sessionSearchIndex(store.active))
-    return entries
-  }, [store, filtering])
-  const matches = useMemo(() => {
-    if (!index) return null
-    const results = new Map<Session, string[]>()
-    for (const [session, data] of index) {
-      const details = matchSession(data, terms)
-      if (details) results.set(session, details)
+  const id = useId()
+  const tabs = useRef<HTMLDivElement>(null)
+  const [sort, setSort] = useState(defaultStrainSort)
+  useEffect(() => {
+    // Returning from Statistics removes the focused row. In-place searches keep input focus.
+    if ((list.strain && document.activeElement === document.body) || tabs.current?.contains(document.activeElement)) {
+      document.getElementById(`${id}-${tab}`)?.focus({ preventScroll: true })
+      tabs.current?.scrollIntoView({ block: 'nearest' })
     }
-    return results
-  }, [index, terms])
-  const sessions = matches ? store.sessions.filter(session => matches.has(session)) : store.sessions
-  const active = store.active && (!matches || matches.has(store.active)) ? store.active : null
-  const counted = filtering && active ? [active, ...sessions] : sessions
-  const totalPuffs = counted.reduce((n, s) => n + s.puffs.length, 0)
-  const totalGrams = counted.reduce((n, s) => n + s.grams, 0)
-  const clear = () => {
-    onQueryChange('')
-    search.current?.focus()
-  }
+  }, [id, tab, list.strain])
 
   return (
     <div className="history">
       <span className="eyebrow">Your little green book</span>
       <h1 className="h-display">History</h1>
       <p className="lede">Past puffs. Patterns. Personal discoveries.</p>
+      <div ref={tabs} className="history-tabs" role="tablist" aria-label="History">
+        {(['sessions', 'statistics'] as const).map(value => (
+          <button key={value} type="button" role="tab" id={`${id}-${value}`} aria-selected={tab === value}
+            aria-controls={`${id}-panel`} tabIndex={tab === value ? 0 : -1}
+            onClick={() => onTabChange(value)}
+            onKeyDown={event => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              if (event.key === 'Home') onTabChange('sessions')
+              else if (event.key === 'End') onTabChange('statistics')
+              else onTabChange(value === 'sessions' ? 'statistics' : 'sessions')
+            }}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              {value === 'sessions' ? <path d="M3 5h.5M7 5h10M3 10h.5M7 10h10M3 15h.5M7 15h10" /> : <path d="M4 16V9m6 7V3m6 13v-5" strokeWidth="3" />}
+            </svg>
+            {value === 'sessions' ? 'Sessions' : 'Statistics'}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} tabIndex={tab === 'statistics' ? 0 : undefined}>
+        {tab === 'statistics' ? (
+          <HistoryStatistics sessions={list.store.sessions} sort={sort}
+            onSort={key => setSort(current => nextStrainSort(current, key))}
+            onSelectStrain={name => {
+              list.onSearchChange(emptyHistorySearch)
+              list.onStrainChange(name)
+            }} />
+        ) : <SessionList {...list} />}
+      </div>
+    </div>
+  )
+}
+
+function SessionList({ store, strain, onStrainChange, search, onSearchChange, onOpenActive, onEdit }: SessionListProps) {
+  const input = useRef<HTMLInputElement>(null)
+  const suggestionList = useRef<HTMLDivElement>(null)
+  const { query, filters, emotions } = search
+  // Match exactly the finished sessions counted in the selected Statistics row.
+  const scope = useMemo(() => {
+    if (!strain) return store
+    const key = strainKey(strain)
+    return { sessions: store.sessions.filter(s => strainKey(historyStrainName(s)) === key), active: null }
+  }, [store, strain])
+  const filterTerms = useMemo(() => filters.flatMap(searchTerms), [filters])
+  const highlightTerms = useMemo(() => searchTerms(query), [query])
+  const searching = filterTerms.length > 0 || highlightTerms.length > 0 || emotions.length > 0
+  const filtering = searching || !!strain
+  const index = useMemo(() => {
+    if (!searching) return null
+    const entries = new Map(scope.sessions.map(s => [s, sessionSearchIndex(s)]))
+    if (scope.active) entries.set(scope.active, sessionSearchIndex(scope.active))
+    return entries
+  }, [scope, searching])
+  const { matches, emotionSuggestions } = useMemo(() => index
+    ? searchHistory(index, filterTerms, highlightTerms, emotions)
+    : { matches: null, emotionSuggestions: [] }, [index, filterTerms, highlightTerms, emotions])
+  const sessions = matches ? scope.sessions.filter(session => matches.has(session)) : scope.sessions
+  const active = scope.active && (!matches || matches.has(scope.active)) ? scope.active : null
+  const strainSuggestions = strain || !highlightTerms.length ? [] : historyStrainSuggestions(sessions, query)
+  const hasSuggestions = strainSuggestions.length > 0 || emotionSuggestions.length > 0
+  const hasFilters = !!strain || filters.length > 0 || emotions.length > 0
+  const moveSuggestionFocus = (offset: number) => {
+    const buttons = Array.from(suggestionList.current?.querySelectorAll('button') ?? [])
+    const current = buttons.findIndex(button => button === document.activeElement)
+    const target = buttons[current + offset] ?? input.current
+    target?.focus()
+  }
+  const updateSearch = (next: HistorySearch) => {
+    onSearchChange(next)
+    input.current?.focus()
+  }
+
+  return (
+    <>
       <div className="history-search" role="search">
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <circle cx="10.5" cy="10.5" r="7" />
           <path d="m16 16 5 5" />
         </svg>
-        <input ref={search} type="search" className="input" aria-label="Search history" placeholder="Search strains, moods, notes…"
-          value={query} onChange={e => onQueryChange(e.target.value)} />
-        {query && <button type="button" aria-label="Clear search" onClick={clear}>×</button>}
+        <input ref={input} type="search" className="input" aria-label="Search history"
+          placeholder={hasFilters ? 'Search these sessions…' : 'Search strains, moods, notes…'}
+          value={query} onChange={e => onSearchChange({ ...search, query: e.target.value })}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'ArrowDown' && hasSuggestions) {
+              event.preventDefault()
+              moveSuggestionFocus(1)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              onSearchChange(commitHistorySearch(search))
+            }
+          }} />
+        {query && <button type="button" aria-label="Clear search" onClick={() => updateSearch({ ...search, query: '' })}>×</button>}
       </div>
-      {counted.length > 0 && (
-        <p className="stats" role="status">
-          {plural(counted.length, 'session')} · {plural(totalPuffs, 'puff')} · {Number(totalGrams.toFixed(2))} g
-        </p>
+      {hasSuggestions && (
+        <div key={query} ref={suggestionList} onKeyDown={event => {
+          const next = event.key === 'ArrowDown' || event.key === 'ArrowRight'
+          const previous = event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          if (!next && !previous && event.key !== 'Escape') return
+          event.preventDefault()
+          if (event.key === 'Escape') input.current?.focus()
+          else moveSuggestionFocus(next ? 1 : -1)
+        }}>
+          {emotionSuggestions.length > 0 && (
+            <div className="history-suggestions" role="group" aria-label="Matching emotions">
+              <span className="eyebrow">Filter by emotion</span>
+              {emotionSuggestions.map(emotion => (
+                <button type="button" key={emotion.label} aria-label={`Filter by emotion ${emotion.label}`}
+                  onClick={() => updateSearch({ ...search, query: '', emotions: [...emotions, emotion] })}>
+                  <span aria-hidden="true">+</span>{emotion.emoji} {emotion.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {strainSuggestions.length > 0 && (
+            <div className="history-suggestions" role="group" aria-label="Matching strains">
+              <span className="eyebrow">Filter by strain</span>
+              {strainSuggestions.map(name => (
+                <button type="button" key={name} aria-label={`Filter by strain ${name}`}
+                  onClick={() => {
+                    updateSearch({ ...search, query: '' })
+                    onStrainChange(name)
+                  }}>
+                  <span aria-hidden="true">+</span>{name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      {active && <SessionCard session={active} terms={terms} details={matches?.get(active)} onOpenActive={onOpenActive} />}
-      {filtering && !counted.length && (
+      {hasFilters && (
+        <div className="history-filters" role="group" aria-label="Active filters">
+          {strain && (
+            <button type="button" className="history-filter" aria-label={`Clear strain filter for ${strain}`}
+              onClick={() => onStrainChange()}>
+              <LeafMark /><span>{strain}</span><span aria-hidden="true">×</span>
+            </button>
+          )}
+          {emotions.map(emotion => (
+            <button key={`emotion-${emotion.label}`} type="button" className="history-filter" aria-label={`Clear emotion filter for ${emotion.label}`}
+              onClick={() => updateSearch({ ...search, emotions: emotions.filter(value => value !== emotion) })}>
+              <span>{emotion.emoji} {emotion.label}</span><span aria-hidden="true">×</span>
+            </button>
+          ))}
+          {filters.map(filter => (
+            <button key={filter} type="button" className="history-filter" aria-label={`Clear keyword filter for ${filter}`}
+              onClick={() => updateSearch({ ...search, filters: filters.filter(value => value !== filter) })}>
+              <span>{filter}</span><span aria-hidden="true">×</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {active && <SessionCard session={active} terms={highlightTerms} details={matches?.get(active)} onOpenActive={onOpenActive} />}
+      {filtering && !active && !sessions.length && (
         <div className="empty" role="status">
           <p className="empty-title">No matching sessions</p>
-          <button type="button" className="link" onClick={clear}>Show all sessions</button>
+          <button type="button" className="link" onClick={() => {
+            if (strain) onStrainChange()
+            updateSearch(emptyHistorySearch)
+          }}>Show all sessions</button>
         </div>
       )}
       {!filtering && !sessions.length && (
@@ -178,10 +316,10 @@ export function HistoryScreen({ store, query, onQueryChange, onOpenActive, onEdi
       {sessions.length > 0 && (
         <div className="cards">
           {sessions.map(s => (
-            <SessionCard key={s.id} session={s} terms={terms} details={matches?.get(s)} onEdit={() => onEdit(s.id)} />
+            <SessionCard key={s.id} session={s} terms={highlightTerms} details={matches?.get(s)} onEdit={() => onEdit(s.id)} />
           ))}
         </div>
       )}
-    </div>
+    </>
   )
 }

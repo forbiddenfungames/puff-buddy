@@ -9,6 +9,7 @@ import { useAuth, type AuthState } from './cloud/useAuth'
 import type { useCloudStore } from './cloud/useCloudStore'
 import { SyncBar } from './components/SyncBar'
 import { LeafMark } from './components/Botanical'
+import { emptyHistorySearch } from './historySearch'
 import type { Store } from './types'
 import { useNavigation } from './useNavigation'
 
@@ -34,7 +35,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
   userId?: string
 }) {
   const { view, navigate: setView, back } = useNavigation()
-  const [historyQuery, setHistoryQuery] = useState('')
+  const [historySearch, setHistorySearch] = useState(emptyHistorySearch)
   const live = store.active
   useEffect(() => {
     if (busy) return
@@ -53,7 +54,13 @@ export function Tracker({ store, actions, sync, busy, userId, recovery }: {
     return resumed
   }
   const history = () => <HistoryScreen store={store}
-    query={historyQuery} onQueryChange={setHistoryQuery}
+    tab={view.name === 'history' ? view.tab : undefined}
+    onTabChange={tab => {
+      if (view.name !== 'history' || (view.tab ?? 'sessions') !== tab) setView({ name: 'history', tab })
+    }}
+    strain={view.name === 'history' ? view.strain : undefined}
+    onStrainChange={strain => setView({ name: 'history', strain })}
+    search={historySearch} onSearchChange={setHistorySearch}
     onOpenActive={() => setView({ name: 'session' })}
     onEdit={id => {
       setView({ name: 'detail', id })
