@@ -4,8 +4,8 @@ import pkg from './package.json' with { type: 'json' }
 
 const { version } = pkg
 
-// BASE_PATH is set by the GitHub Pages workflow (the site lives under
-// /puff-tracker/ there). Local dev and plain builds stay at the root.
+// Pages uses relative assets for both project and custom-domain URLs.
+// Local dev and plain builds default to the site root.
 const base = process.env.BASE_PATH || '/'
 const buildVersion = process.env.BUILD_NUMBER
   ? `${version}+build.${process.env.BUILD_NUMBER}`

@@ -88,9 +88,13 @@ an import fails. Existing browser journals can open above these limits.
 
 In the repository's **Settings → Pages**, choose **GitHub Actions** as the
 source. The [deployment workflow](.github/workflows/deploy.yml) runs on pushes
-to `main` and manual dispatch. Set `BASE_PATH` to match the site path. The
-default is `/puff-tracker/`. Give the journal a dedicated hostname to keep
-other projects from accessing its browser storage.
+to `main` and manual dispatch. The workflow sets `BASE_PATH` to `./` so one
+build works at both `/puff-tracker/` and the root of a custom domain.
+
+Give the journal a dedicated hostname to keep other projects from accessing
+its browser storage. Browser storage stays with the old hostname. Before
+switching, export guest history, let pending changes sync and authorize the
+new hostname in Firebase Authentication if you use sign-in.
 
 For device-only hosting, set the Actions variable `VITE_FIREBASE_DISABLED=true`
 and rebuild. For sync, follow the [Firebase rollout guide](docs/firebase-setup.md)

@@ -42,8 +42,8 @@ jobs:
       - run: npm run check:rules
       - run: npm run build
         env:
-          # Repo name as the URL path: https://<user>.github.io/puff-tracker/
-          BASE_PATH: /puff-tracker/
+          # Resolve assets from both the Pages project path and the custom domain.
+          BASE_PATH: ./
           BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
           VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY }}
       - uses: actions/configure-pages@v5
