@@ -39,6 +39,9 @@
     },
     "firebase-tools": {
       "tar": "^8.1.5"
+    },
+    "node-gyp": {
+      "tar": "^8.1.5"
     }
   }
 }
