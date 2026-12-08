@@ -37,9 +37,12 @@ export function SyncBar({ auth, cloud, saveError, unsaved = !!saveError, onBacku
           Keep an offline copy on this trusted device
         </label>
       )}
-      {!auth.user && !saveError && <p className="sync-copy">{auth.configured
-        ? 'Guest sessions stay in this browser. Sign in to sync new sessions with Google Firebase. You can choose to upload guest history in Settings.'
-        : 'Sessions stay in this browser. Export a backup in Settings before clearing site data.'}</p>}
+      {!auth.user && <p className="sync-copy">
+        {!saveError && (auth.configured
+          ? 'Guest sessions stay in this browser. Sign in to sync new sessions with Google Firebase. You can choose to upload guest history in Settings.'
+          : 'Sessions stay in this browser. Export a backup in Settings before clearing site data.')}
+        {' '}<a className="policy-link" href="./privacy.html" target="_blank" rel="noopener noreferrer" title="Opens in a new tab">Privacy Policy</a>
+      </p>}
       {saveError && <div className="sync-error" role="alert">
         <p>{saveError}</p>
         <div className="data-actions">

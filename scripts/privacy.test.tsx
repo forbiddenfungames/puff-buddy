@@ -1,5 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as device from '../src/useStore'
@@ -8,6 +9,33 @@ import { SyncBar } from '../src/components/SyncBar'
 import { SessionDetail } from '../src/screens/SessionDetail'
 import type { Store } from '../src/types'
 import type { AuthState } from '../src/cloud/useAuth'
+
+test('the public policy is a standalone page with data controls and a contact address', () => {
+  const html = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
+  assert.match(html, /<h1[^>]*>Privacy Policy<\/h1>/i)
+  assert.match(html, /Puff Tracker/)
+  assert.match(html, /Google sign-in/i)
+  assert.match(html, /Delete account/)
+  assert.match(html, /href="mailto:forbiddenfungames@gmail\.com"/)
+  assert.match(html, /href="\.\/"/)
+  assert.doesNotMatch(html, /<script\b|http-equiv=["']refresh/i)
+})
+
+test('the initial HTML and Google sign-in both link directly to the same policy under the Pages base path', () => {
+  const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const panel = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} />)
+  for (const html of [home, panel]) {
+    const link = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Privacy Policy<\/a>/i)
+    assert.ok(link, 'Missing public Privacy Policy link')
+    for (const base of ['/', '/puff-tracker/']) {
+      const location = new URL(link[1], 'https://example.test' + base + '#/session')
+      assert.equal(location.href, 'https://example.test' + base + 'privacy.html')
+    }
+    // Opening the policy must keep any pending journal changes in the current tab.
+    assert.match(link[0], /target="_blank"/)
+    assert.match(link[0], /rel="noopener noreferrer"/)
+  }
+})
 
 const memory = new Map<string, string>()
 const session = { id: 'guest', date: '2026-10-10', startedAt: 1, endedAt: 2, grams: 1, strain: { name: 'Test', type: 'hybrid' as const }, puffs: [] }

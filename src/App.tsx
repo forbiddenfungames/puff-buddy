@@ -169,12 +169,12 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
         <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings'} aria-busy={busy}>{content}</fieldset>
       </main>
-      <footer className="app-footer">
+      <div className="app-footer">
         <span className="app-footer-tagline"><LeafMark /> Your strain. Your pace. Your space.</span>
         <span className="app-footer-build">
           v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
         </span>
-      </footer>
+      </div>
     </div>
   )
 }
