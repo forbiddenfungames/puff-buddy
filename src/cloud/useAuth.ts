@@ -96,6 +96,11 @@ export function useAuth() {
   }
   return {
     user, loading, busy, error, login,
+    confirmAccount: async () => {
+      if (!user || auth.currentUser?.uid !== user.uid) throw new Error('Sign in again to confirm your account.')
+      await reauthenticateWithPopup(user, google())
+      if (auth.currentUser?.uid !== user.uid) throw new Error('Your account changed. Please sign in again.')
+    },
     logout: () => leave(false),
     forgetDevice: () => leave(true),
     deleteAccount: (erase: () => Promise<boolean>) => leave(true, erase),

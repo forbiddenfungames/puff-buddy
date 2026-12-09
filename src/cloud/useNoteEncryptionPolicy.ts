@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot, type Firestore } from 'firebase/firestore'
 import { notePolicyCacheKey } from './deviceNoteKey'
-import { parseNotePolicy, type NotePolicy } from './noteVault'
+import { isDisabledNotePolicy, parseNotePolicy, type NotePolicy } from './noteVault'
 
 // A cached document miss can also mean Firestore has never loaded the policy.
 // Only a previously confirmed absence lets the unencrypted journal open offline.
 type KnownPolicy = NotePolicy | null | undefined
 export function readPolicySnapshot(data: unknown, cached: boolean, previous: KnownPolicy, verifyAbsence = true): KnownPolicy {
-  if (cached && data === undefined) {
+  if (cached && (data === undefined || isDisabledNotePolicy(data))) {
     // While online, check for enrollment on another device before displaying
     // old plaintext from this browser. Cached encrypted policies remain safe.
     return previous === null && verifyAbsence ? undefined : previous
@@ -17,6 +17,7 @@ export function readPolicySnapshot(data: unknown, cached: boolean, previous: Kno
 
 export function useNoteEncryptionPolicy(db: Firestore, uid: string) {
   const [policy, setPolicy] = useState<KnownPolicy>()
+  const [disabledKeyId, setDisabledKeyId] = useState<string>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -34,11 +35,13 @@ export function useNoteEncryptionPolicy(db: Firestore, uid: string) {
     const stop = onSnapshot(doc(db, 'users', uid, 'security', 'notes'), { includeMetadataChanges: true }, snapshot => {
       if (snapshot.metadata.hasPendingWrites) return
       try {
-        cachedMiss = snapshot.metadata.fromCache && !snapshot.exists()
+        const data = snapshot.data()
+        cachedMiss = snapshot.metadata.fromCache && (!snapshot.exists() || isDisabledNotePolicy(data))
         if (!snapshot.metadata.fromCache) confirmedThisVisit = true
-        const current = readPolicySnapshot(snapshot.data(), snapshot.metadata.fromCache, last, navigator.onLine && !confirmedThisVisit)
+        const current = readPolicySnapshot(data, snapshot.metadata.fromCache, last, navigator.onLine && !confirmedThisVisit)
         if (current !== undefined) last = current
         if (!snapshot.metadata.fromCache) {
+          setDisabledKeyId(isDisabledNotePolicy(data) ? data.keyId : undefined)
           try { localStorage.setItem(cacheKey, JSON.stringify(last)) } catch { /* Online use still works. */ }
         }
         setPolicy(current); setError('')
@@ -52,5 +55,5 @@ export function useNoteEncryptionPolicy(db: Firestore, uid: string) {
     })
     return () => { stop(); window.removeEventListener('offline', offline) }
   }, [db, uid, attempt])
-  return { policy, error, retry: () => setAttempt(n => n + 1) }
+  return { policy, disabledKeyId, error, retry: () => setAttempt(n => n + 1) }
 }

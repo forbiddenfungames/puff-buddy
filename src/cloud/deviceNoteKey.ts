@@ -38,6 +38,13 @@ export function rememberNoteKey(uid: string, { key, keyId }: NoteKey) {
   return withDeviceKeys('readwrite', store => store.put({ key, keyId, rememberAfterSignOut: true } satisfies TrustedBrowserKey, uid))
 }
 
-export async function forgetNoteKey(uid: string) {
-  if (typeof indexedDB !== 'undefined') await withDeviceKeys('readwrite', store => store.delete(uid))
+export async function forgetNoteKey(uid: string, keyId?: string) {
+  if (typeof indexedDB === 'undefined') return
+  await withDeviceKeys('readwrite', store => {
+    if (keyId === undefined) return store.delete(uid)
+    // A different tab may already have saved trust for a newer enrollment.
+    const read = store.get(uid)
+    read.onsuccess = () => { if (read.result?.keyId === keyId) store.delete(uid) }
+    return read
+  })
 }

@@ -83,6 +83,13 @@ open its notes without entering the journal password. Leave this option off
 on shared browsers. Choose **Lock this tab and forget this browser** in
 Settings to remove trusted access.
 
+To turn encryption off, open **Settings → Privacy & storage → Encrypt data**
+with your journal unlocked. Choose **Turn off encryption**, confirm, and verify
+your account with Google. Your browser decrypts the synced notes. Authorized
+Firebase administrators can then read existing and future note text. If you
+close the tab midway, reopen the journal and choose **Continue turning off
+encryption** to finish.
+
 ## Sync and recovery
 
 Each account has one active session. If a guest session is in progress when

@@ -17,6 +17,7 @@ import { optimisticActions } from '../src/cloud/optimisticActions'
 import { enablePasswordEncryption, migrateEncryptedNotes, parseNotePolicy } from '../src/cloud/noteVault'
 import { decryptNote, deriveNoteKey, encryptNote, generateNoteSalt } from '../src/cloud/noteCrypto'
 import { registerEncryptedRepositoryCases } from './encryptedRepositoryCases'
+import { registerDecryptionCases } from './decryptionCases'
 
 let env: RulesTestEnvironment
 let a: SessionRepository, b: SessionRepository, dbA: Firestore, dbB: Firestore
@@ -33,6 +34,7 @@ async function passwordSetup(password = testPassword) {
 }
 const authenticated = (uid: string, ageSeconds = 0) => env.authenticatedContext(uid, {
   auth_time: Math.floor(Date.now() / 1000) - ageSeconds,
+  firebase: { sign_in_provider: 'google.com' },
 }).firestore() as unknown as Firestore
 
 before(async () => {
@@ -49,6 +51,7 @@ beforeEach(async () => {
 })
 after(async () => { await env?.cleanup() })
 registerEncryptedRepositoryCases(() => ({ dbA, dbB }))
+registerDecryptionCases(() => ({ dbA, dbB }))
 
 test('first-time setup finishes while its policy listener lags behind registration', async t => {
   const { key, salt } = await passwordSetup()
@@ -85,7 +88,7 @@ test('first-time setup finishes while its policy listener lags behind registrati
   assert.deepEqual(await decryptNote(key, 'alice', 'session-a', 1, event), original)
 })
 
-test('only the owner can enable note encryption and the key and ready state are permanent', async () => {
+test('only the owner can enable encryption and an active policy keeps its original key', async () => {
   const marker = doc(dbA, 'users/alice/security/notes')
   const { key, salt } = await passwordSetup()
   const policy = { version: 2, keyId: key.keyId, salt, status: 'migrating' }
@@ -120,6 +123,82 @@ test('only the owner can enable note encryption and the key and ready state are 
   await a.eraseAccountData()
   assert.equal((await getDoc(marker)).exists(), false)
   await assertFails(setDoc(marker, policy))
+})
+
+test('turning off encryption requires a recent Google sign-in and preserves the migration sequence', async () => {
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const { key, salt } = await passwordSetup()
+  const enrolling = { version: 2, status: 'migrating', keyId: key.keyId, salt }
+  const ready = { ...enrolling, status: 'ready' }
+  const decrypting = { ...enrolling, status: 'decrypting' }
+  const off = { version: 2, status: 'off', keyId: key.keyId }
+  await assertFails(setDoc(marker, off))
+  await assertFails(setDoc(marker, decrypting))
+  await setDoc(marker, enrolling)
+  await assertFails(setDoc(marker, decrypting))
+  await setDoc(marker, ready)
+  const stale = doc(authenticated('alice', 600), marker.path)
+  const otherProvider = env.authenticatedContext('alice', {
+    auth_time: Math.floor(Date.now() / 1000), firebase: { sign_in_provider: 'password' },
+  }).firestore() as unknown as Firestore
+  for (const ref of [stale, doc(otherProvider, marker.path), doc(authenticated('bob'), marker.path)]) {
+    await assertFails(setDoc(ref, decrypting))
+  }
+  await assertFails(setDoc(marker, off))
+  await assertFails(setDoc(marker, { ...decrypting, keyId: 'b'.repeat(64) }))
+  await assertFails(setDoc(marker, { ...decrypting, salt: generateNoteSalt() }))
+  await setDoc(marker, decrypting)
+  await assertFails(setDoc(marker, ready))
+  await assertFails(setDoc(marker, enrolling))
+  await assertFails(deleteDoc(marker))
+  await assertFails(setDoc(marker, { ...off, salt }))
+  await assertFails(setDoc(marker, { ...off, keyId: 'b'.repeat(64) }))
+  await assertFails(setDoc(marker, { version: 2, status: 'off' }))
+  await setDoc(stale, off)
+  await assertFails(deleteDoc(marker))
+  await assertFails(setDoc(marker, ready))
+  await assertFails(setDoc(marker, enrolling))
+  await setDoc(marker, { ...enrolling, keyId: 'b'.repeat(64), salt: generateNoteSalt() })
+})
+
+test('decrypting accepts only in-place ciphertext conversions until encryption is off', async () => {
+  await a.start(session())
+  const { key, salt } = await passwordSetup()
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const enrolling = { version: 2, status: 'migrating', keyId: key.keyId, salt }
+  const original = { ...note('retained'), groupId: 'group' }
+  const sealed = await encryptNote(key, 'alice', 'session-a', 1, original)
+  const record = { sessionId: 'session-a', sessionKey: recordId('session-a'), puff: 1, deleted: false }
+  const ref = doc(dbA, 'users/alice/events', recordId('session-a', 1, original.id))
+  const newRef = doc(dbA, 'users/alice/events', recordId('session-a', 1, 'added'))
+  const converted = { ...record, decryptedFromIv: sealed.sealed.iv, event: original }
+  await assertFails(setDoc(ref, converted))
+  await setDoc(marker, enrolling)
+  await setDoc(marker, { ...enrolling, status: 'ready' })
+  await setDoc(ref, { ...record, event: sealed })
+  await assertFails(setDoc(ref, { ...converted, event: sealed }))
+  const decrypting = { ...enrolling, status: 'decrypting' }
+  const atomic = writeBatch(dbA)
+  atomic.set(marker, decrypting)
+  atomic.set(ref, { ...record, event: sealed })
+  await assertFails(atomic.commit())
+  await setDoc(marker, decrypting)
+  await assertFails(setDoc(newRef, { ...record, event: note('added') }))
+  await assertFails(setDoc(newRef, { ...record, event: sealed }))
+  // An old browser could have queued this precise note before encryption began.
+  await assertFails(setDoc(ref, { ...record, event: { ...original, text: 'outdated text' } }))
+  await assertFails(setDoc(ref, { ...converted, decryptedFromIv: 'another iv' }))
+  for (const change of [{ id: 'another' }, { at: 123 }, { groupId: 'another' }, { sealed: sealed.sealed }]) {
+    await assertFails(setDoc(ref, { ...converted, event: { ...original, ...change } }))
+  }
+  await setDoc(ref, converted)
+  await assertFails(setDoc(ref, { ...record, event: { ...original, text: 'edit' } }))
+  await assertFails(setDoc(ref, { ...record, event: sealed }))
+  await setDoc(marker, { version: 2, status: 'off', keyId: key.keyId })
+  await setDoc(newRef, { ...record, event: note('added') })
+  await assertFails(setDoc(newRef, { ...converted, event: note('added') }))
+  await setDoc(ref, { ...record, event: { ...original, text: 'ordinary edit' } })
+  await assertFails(setDoc(ref, { ...record, event: sealed }))
 })
 
 test('unsupported account policies stay intact when password enrollment or migration is attempted', async () => {
