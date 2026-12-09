@@ -52,6 +52,20 @@ test('the form has plain labels and never uses history as a substitute for enter
 
 const custom = { name: 'My Garden', type: 'unknown', custom: true } as const
 
+test('only an incomplete session describes its submit button with a hint', () => {
+  const missing = setup()
+  assert.match(missing, /type="submit"[^>]*aria-describedby="setup-hint"/)
+  assert.match(missing, /id="setup-hint">[^<]+/)
+
+  saveSetupDraft({ strain: custom, grams: '0' })
+  const invalid = setup()
+  assert.match(invalid, /aria-invalid="true"[^>]*aria-describedby="setup-hint"/)
+  assert.match(invalid, /id="setup-hint">Enter a positive amount/)
+
+  saveSetupDraft({ grams: '0.5' })
+  assert.doesNotMatch(setup(), /(?:id|aria-describedby)="setup-hint"/)
+})
+
 test('New session links to Leafly only for the selected strain', () => {
   assert.doesNotMatch(setup(), /Open in Leafly/)
 

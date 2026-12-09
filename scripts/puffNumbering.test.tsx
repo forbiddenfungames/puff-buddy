@@ -18,7 +18,7 @@ function checkNumbers(session: Session) {
     puffs: session.puffs, selectedN: session.puffs.at(-1)!.n, now: 6000, onSelect: () => {},
   }))
   assert.deepEqual([...html.matchAll(/aria-label="Puff (\d+),/g)].map(m => Number(m[1])), session.puffs.map((_, i) => i + 1))
-  assert.match(html, new RegExp(`Puff ${session.puffs.length} <span`))
+  assert.ok(html.includes(`Puff ${session.puffs.length} of ${session.puffs.length}`))
   const headings = sessionBlocks(session).filter(b => b.t === 'heading' && b.text.startsWith('Puff '))
   assert.deepEqual(headings.map(b => 'text' in b ? b.text.split(' ')[1] : ''), session.puffs.map((_, i) => String(i + 1)))
   const csv = sessionsToCSV([session]).trim().split('\r\n').slice(1)

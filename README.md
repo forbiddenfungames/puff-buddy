@@ -1,4 +1,4 @@
-# Puff Tracker — a puff-by-puff session log
+# Puff Buddy — your personal cannabis journal
 
 Log a cannabis session one puff at a time. Choose a date, strain and amount,
 then record timestamped moods and notes. You can keep a journal in one browser
@@ -47,7 +47,7 @@ in browser storage.
   Download unfinished uploads first. The offline cache is shared across
   accounts in this browser, so sync and close other tabs before clearing it.
 - **Delete account** asks you to verify your Google identity again, then
-  erases synced journal records and the Puff Tracker login.
+  erases synced journal records and the Puff Buddy login.
   A marker for the erased Firebase user ID prevents stale devices from writing
   the records back. Your Google account, guest history, files you exported,
   shared copies and data already cached on other devices are separate.
@@ -86,6 +86,9 @@ an import fails. Existing browser journals can open above these limits.
 
 ## Publish on GitHub Pages
 
+For the Puff Buddy rename, follow the [branding release guide](docs/branding-release.md)
+to update the public site and the name users see during Google sign-in.
+
 In the repository's **Settings → Pages**, choose **GitHub Actions** as the
 source. The [deployment workflow](.github/workflows/deploy.yml) runs on pushes
 to `main` and manual dispatch. The workflow sets `BASE_PATH` to `./` so one
@@ -107,7 +110,7 @@ A successful check alone cannot confirm which rules Firebase currently serves.
 1. **New session** — choose a date, search for a strain and enter grams with a
    comma or a dot. The guest journal and trusted devices remember the strain,
    unfinished search and amount as you edit them. Each account and signed-out
-   use have separate drafts. Tap **I got a puff** to
+   use have separate drafts. Tap **Log first puff** to
    start the session and puff 1.
 2. **Live** — the ember shows which puff you're on and a timer since it
    started. The glow is brightest right after a puff and cools over about
@@ -120,9 +123,9 @@ A successful check alone cannot confirm which rules Firebase currently serves.
    an unfinished note. Keyboard users can use Left/Right and Home/End on a circle.
 3. **Another puff** closes the current puff and opens the next one: counter up,
    timer reset, moods and note cleared.
-4. **I am done!** asks for confirmation before ending the session and filing it
-   under **History**. After two hours from the first puff, it also asks whether
-   you forgot to end the session. Keep **Just now**, or choose **Earlier — adjust
+4. **Finish session** asks for confirmation before ending the session and filing it
+   under **History**. After two hours from the first puff, you can adjust when
+   the session ended. Keep **Just now**, or choose **Earlier — adjust
    end time** to enter the actual end date and local time. This updates the session
    and final puff together. The end cannot be before a recorded puff, mood or note,
    or in the future. Choose **Keep going** to return to the live session.

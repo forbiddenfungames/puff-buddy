@@ -22,6 +22,7 @@ test('the journal, timer and privacy page use the same local logo as both favico
   const timer = renderToStaticMarkup(<Ember n={1} startedAt={1} now={2} />)
 
   for (const html of [home, policy]) {
+    assert.match(html, /<title>[^<]*Puff Buddy[^<]*<\/title>/)
     assert.match(html, /<link rel="icon"[^>]*href="\.\/puff-tracker\.svg"/)
     assert.match(html, /<link rel="apple-touch-icon"[^>]*href="\.\/apple-touch-icon\.png"/)
   }

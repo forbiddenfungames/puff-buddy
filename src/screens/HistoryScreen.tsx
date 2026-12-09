@@ -140,9 +140,8 @@ export function HistoryScreen({ tab = 'sessions', onTabChange, ...list }: Sessio
 
   return (
     <div className="history">
-      <span className="eyebrow">Your little green book</span>
       <h1 className="h-display">History</h1>
-      <p className="lede">Past puffs. Patterns. Personal discoveries.</p>
+      <p className="lede">Which one made that album sound so good?</p>
       <div ref={tabs} className="history-tabs" role="tablist" aria-label="History">
         {(['sessions', 'statistics'] as const).map(value => (
           <button key={value} type="button" role="tab" id={`${id}-${value}`} aria-selected={tab === value}
@@ -309,8 +308,8 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
       {!filtering && !sessions.length && (
         <div className="empty">
           <AppLogo size={124} />
-          <p className="empty-title">Room to grow.</p>
-          <p>{active ? 'Your first session is in progress. Finished sessions land here.' : 'Start one from the New session tab. Finished sessions land here.'}</p>
+          <p className="empty-title">No finished sessions yet.</p>
+          <p>{active ? 'This one’s still in progress.' : 'Start your first one in New session.'}</p>
         </div>
       )}
       {sessions.length > 0 && (

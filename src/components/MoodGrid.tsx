@@ -58,7 +58,7 @@ export function MoodGrid({ onTap, onNote }: { onTap: (m: Mood, groupId: string) 
         <div className="mood-dialog-inner">
           <header className="mood-dialog-head">
             <h2 id={`${id}-title`}>How are you feeling?</h2>
-            <button type="button" className="mood-picker-close" aria-label="Unsave and close" onClick={close}>×</button>
+            <button type="button" className="mood-picker-close" aria-label="Close without saving" onClick={close}>×</button>
           </header>
           <div className="mood-tabs" role="tablist" aria-label="Emotions">
             {(['positive', 'negative'] as const).map(value => (
@@ -105,7 +105,7 @@ export function MoodGrid({ onTap, onNote }: { onTap: (m: Mood, groupId: string) 
           <footer className="mood-dialog-foot">
             <p role="status">{draft.length} new {draft.length === 1 ? 'tap' : 'taps'}</p>
             <div className="mood-actions">
-              <button type="button" className="btn btn-secondary" onClick={close}>Unsave</button>
+              <button type="button" className="btn btn-secondary" onClick={close}>Cancel</button>
               <button type="button" className="btn btn-primary" onClick={save}>Done</button>
             </div>
           </footer>

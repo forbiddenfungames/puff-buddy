@@ -214,7 +214,7 @@ export async function renderSessionImage(session: Session): Promise<Blob> {
   ctx.fillRect(0, 0, WIDTH, height)
   rectangle(19, 20, WIDTH - 32, y + 10, 24, css('lilac'))
   rectangle(16, 16, WIDTH - 32, y + 10, 24, css('surface'), line)
-  text('Puff Tracker', WIDTH / 2, height - 23, `700 17px ${display}`, muted, 'center')
+  text('Puff Buddy', WIDTH / 2, height - 23, `700 17px ${display}`, muted, 'center')
   for (const draw of paint) draw()
 
   return new Promise((resolve, reject) => {

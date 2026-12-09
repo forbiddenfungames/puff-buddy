@@ -91,7 +91,7 @@ function validSession(x: unknown, enforceLimits: boolean): x is Session {
   return s.lastPuff === undefined || (Number.isSafeInteger(s.lastPuff) && s.lastPuff >= last && s.lastPuff < Number.MAX_SAFE_INTEGER)
 }
 
-/** Accepts a Puff Tracker export ({ sessions, active }) or a bare array of sessions. */
+/** Accepts a Puff Buddy export ({ sessions, active }) or a bare array of sessions. */
 export function parseImport(text: string): ImportedData {
   if (text.length > MAX_IMPORT_BYTES || new Blob([text]).size > MAX_IMPORT_BYTES)
     throw new Error('This backup is too large. Import files up to 16 MiB.')
@@ -118,13 +118,13 @@ function parseData(text: string, enforceLimits: boolean): ImportedData {
     const o = data as { sessions?: unknown; active?: unknown; app?: unknown; version?: unknown }
     if ((o.version !== undefined && o.version !== 1) ||
         (o.app !== undefined && o.app !== 'puff-tracker' && o.app !== 'sesh'))
-      throw new Error('Expected a Puff Tracker version 1 backup.')
+      throw new Error('Expected a Puff Buddy version 1 backup.')
     if (Array.isArray(o.sessions)) {
       list = o.sessions
       active = o.active ?? null
     }
   }
-  if (!list) throw new Error('Expected a Puff Tracker JSON backup.')
+  if (!list) throw new Error('Expected a Puff Buddy JSON backup.')
   if (enforceLimits && list.length + Number(active !== null) > MAX_SESSIONS)
     throw new Error('This backup is too large. Import up to 10,000 sessions at once.')
   const valid = (value: unknown) => validSession(value, enforceLimits)

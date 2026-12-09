@@ -145,7 +145,7 @@ export function LiveScreen({
   return (
     <div className="live">
       <header className="live-head">
-        <span className="eyebrow"><AppLogo size={21} /> In your element</span>
+        <span className="eyebrow"><AppLogo size={21} /> Session in progress</span>
         <div className="strain-heading">
           <span className={`type-dot type-${session.strain.type}`} />
           <h1 className="live-strain">{session.strain.name}</h1>
@@ -179,7 +179,6 @@ export function LiveScreen({
         {isActive ? (<>
           <section className="block">
             <h2 className="block-title">How's your head?</h2>
-            <p className="block-copy">Check in with yourself. Every feeling belongs here.</p>
             <MoodGrid onTap={(m, groupId) => onMood(m.emoji, m.label, groupId)} onNote={onNote} />
           </section>
 
@@ -215,7 +214,7 @@ export function LiveScreen({
               since={puff.startedAt}
               order="newest"
               onRemove={onRemove}
-              emptyText="Nothing yet. Tap a mood or leave a note; every tap is timestamped from when this puff started."
+              emptyText="No entries yet. Add a mood or note, and we’ll mark the time."
             />
           </section>
 
@@ -241,7 +240,7 @@ export function LiveScreen({
             <AppLogo /> Another puff
           </button>
           <button type="button" className="btn btn-secondary btn-xl" onClick={() => onOpenDialog({ name: 'finish', id: session.id })}>
-            I am done!
+            Finish session
           </button>
         </div>
       </div>
@@ -262,7 +261,7 @@ export function LiveScreen({
         onCancel={e => { e.preventDefault(); if (!finishing) onCloseDialog() }}>
         <h2 id="finish-title">End this session?</h2>
         <p id="finish-copy">{longSession
-          ? `It’s been ${fmtWords(now - firstPuffAt(session))} since your first puff. Did you forget to end this session? You can adjust when it ended before saving to History.`
+          ? `It’s been ${fmtWords(now - firstPuffAt(session))} since your first puff. Finished earlier? You can change the end time.`
           : 'Your puffs, moods and notes will be saved in History. You can resume the session later.'}</p>
         {longSession && <fieldset className="finish-time-options" disabled={finishing}>
           <legend>When did you finish?</legend>

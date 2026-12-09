@@ -34,14 +34,13 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
   return (
     <div className="setup-layout">
       <section className="setup-intro" aria-labelledby="welcome-title">
-        <span className="eyebrow"><span className="tiny-spark" aria-hidden="true">✳</span> Your personal puff journal</span>
-        <h1 className="hero-title" id="welcome-title">A little bud.<br />A little <span>clarity.</span></h1>
-        <p className="hero-copy">Get to know your green. Keep track of your strains, puffs, and how you feel along the way.</p>
+        <span className="eyebrow"><span className="tiny-spark" aria-hidden="true">✳</span> Your cannabis journal</span>
+        <h1 className="hero-title" id="welcome-title">What was that strain called <span>again?</span></h1>
+        <p className="hero-copy">Jot down what you tried, how much you used, and how it felt.</p>
         <div className="mascot-scene">
           <img src="./mascot.webp" alt="" width={230} height={230} draggable={false} />
-          <span className="mascot-sticker">stay curious, bud <span aria-hidden="true">✳</span></span>
+          <span className="mascot-sticker">I’m just the leaf.</span>
         </div>
-        <div className="intro-caption"><span aria-hidden="true">✦</span> A little more mindful, one puff at a time.</div>
       </section>
 
       <form
@@ -52,10 +51,9 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
         }}
       >
         <div className="setup-heading">
-          <div><span className="eyebrow">New session</span><h2 className="h-display">Set the scene.</h2></div>
+          <h2 className="h-display">New session</h2>
           <AppLogo size={48} />
         </div>
-        <p className="lede">The details now. The feels as you go.</p>
 
         <label className="field">
           <span className="field-label">Date</span>
@@ -93,13 +91,15 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
         </div>
 
         <div className="setup-cta">
-          <button type="submit" className="btn btn-primary btn-xl" disabled={!valid} aria-describedby="setup-hint">
-            <AppLogo /> I got a puff <span className="button-arrow" aria-hidden="true">↗</span>
+          <button type="submit" className="btn btn-primary btn-xl" disabled={!valid} aria-describedby={valid ? undefined : 'setup-hint'}>
+            <AppLogo /> Log first puff <span className="button-arrow" aria-hidden="true">↗</span>
           </button>
-          <p className="hint" id="setup-hint">
+          {!valid && <p className="hint" id="setup-hint">
             {invalidGrams ? 'Enter a positive amount, like 0.5 or 0,5.'
-              : valid ? 'All set. Start when you’re ready.' : 'Pick your strain and amount to get started.'}
-          </p>
+              : !date ? 'Choose a date.'
+              : !strain && g === null ? 'Choose a strain and enter the amount.'
+              : !strain ? 'Choose a strain.' : 'Enter an amount in grams.'}
+          </p>}
         </div>
       </form>
     </div>

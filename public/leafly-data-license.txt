@@ -1,11 +1,11 @@
-Puff Tracker strain catalog
+Puff Buddy strain catalog
 
 Rows marked 2025 in data/cannabis.csv are adapted from Hormold's
 leafly-full-dump-cannabis, published May 18, 2025 on Hugging Face.
 https://huggingface.co/datasets/Hormold/leafly-full-dump-cannabis/tree/8b486d34b0df86f03d0709d057bb46ac6ebc2d53
 
 The publisher lists the dataset under Apache License 2.0, reproduced below.
-Puff Tracker filters and deduplicates entries, preserves earlier display
+Puff Buddy filters and deduplicates entries, preserves earlier display
 names for compatibility, rounds ratings, selects effect and flavor labels,
 shortens descriptions, and converts the results to JSON.
 

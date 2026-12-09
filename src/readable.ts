@@ -64,7 +64,7 @@ export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
 export function historyBlocks(sessions: Session[], exportedAt = new Date()): Block[] {
   const ordered = [...sessions].sort((a, b) => b.startedAt - a.startedAt)
   const blocks: Block[] = [
-    { t: 'heading', level: 1, text: 'Puff Tracker log' },
+    { t: 'heading', level: 1, text: 'Puff Buddy log' },
     {
       t: 'para',
       text: `${plural(ordered.length, 'session')}, exported ${exportedAt.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}. Newest first.`,

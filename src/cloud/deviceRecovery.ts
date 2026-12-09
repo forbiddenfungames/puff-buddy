@@ -53,7 +53,7 @@ export function prepareGuestStorage() {
     if (raw === null) continue
     savePending(owner, raw)
     if (localStorage.getItem(key) !== raw || localStorage.getItem(DEVICE_OWNER) !== owner)
-      throw new Error('Device data changed. Close other Puff Tracker tabs and try again.')
+      throw new Error('Device data changed. Close other Puff Buddy tabs and try again.')
     localStorage.removeItem(key)
   }
   if (localStorage.getItem(DEVICE_OWNER) === owner) localStorage.removeItem(DEVICE_OWNER)

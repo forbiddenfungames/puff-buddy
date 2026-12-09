@@ -26,7 +26,7 @@ function SharePreview({ session, format, onDone }: {
         if (cancelled) return
         const png = await renderSessionImage(session)
         if (cancelled) return
-        const file = new File([png], 'puff-session.png', { type: 'image/png' })
+        const file = new File([png], 'puff-buddy-session.png', { type: 'image/png' })
         url = URL.createObjectURL(file)
         setPrepared({ session, image: { file, url } })
       } catch {

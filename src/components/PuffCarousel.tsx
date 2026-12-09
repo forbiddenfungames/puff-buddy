@@ -214,7 +214,7 @@ export function PuffCarousel({ puffs, selectedN, now, onSelect }: {
       </div>
       {puffs.length > 1 && (
         <div className="puff-navigation">
-          <p className="puff-position" role="status">Puff {selectedIndex + 1} <span className="sep">·</span> {puffs.length} puffs in session <span className="sep">·</span> {selectedN === active.n ? 'Live now' : 'Looking back'}</p>
+          <p className="puff-position" role="status">Puff {selectedIndex + 1} of {puffs.length}</p>
           {selectedN === active.n ? (
             <p className="puff-swipe-hint">Drag or swipe to revisit a puff</p>
           ) : (

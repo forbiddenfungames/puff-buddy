@@ -26,13 +26,13 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   const doExportJSON = () => {
-    downloadFile(`puff-tracker-backup-${dateStamp()}.json`, exportJSON(store), 'application/json')
+    downloadFile(`puff-buddy-backup-${dateStamp()}.json`, exportJSON(store), 'application/json')
     setStatus({ text: `Backup saved with ${plural(allSessions.length, 'session')}${store.active ? ', including the one in progress' : ''}.` })
   }
 
   const doExportCSV = () => {
-    downloadFile(`puff-tracker-${dateStamp()}.csv`, sessionsToCSV(allSessions), 'text/csv;charset=utf-8')
-    setStatus({ text: 'CSV saved: one row per mood tap or note, ready for a spreadsheet.' })
+    downloadFile(`puff-buddy-${dateStamp()}.csv`, sessionsToCSV(allSessions), 'text/csv;charset=utf-8')
+    setStatus({ text: 'CSV downloaded.' })
   }
 
   const doCopyAll = async () => {
@@ -40,14 +40,14 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
     const ok = await copyRich(toHTML(blocks), toMarkdown(blocks))
     setStatus(
       ok
-        ? { text: `Copied ${plural(allSessions.length, 'session')}. Paste into Google Docs, Notes or anywhere else; headings and lists come along.` }
+        ? { text: `Copied ${plural(allSessions.length, 'session')}.` }
         : { text: 'The clipboard was not available. Download the Markdown file instead.', error: true },
     )
   }
 
   const doDownloadMarkdown = () => {
-    downloadFile(`puff-tracker-log-${dateStamp()}.md`, toMarkdown(historyBlocks(allSessions)), 'text/markdown;charset=utf-8')
-    setStatus({ text: 'Markdown saved. Google Docs opens it via File, Open, or paste its contents with Edit, Paste from Markdown.' })
+    downloadFile(`puff-buddy-log-${dateStamp()}.md`, toMarkdown(historyBlocks(allSessions)), 'text/markdown;charset=utf-8')
+    setStatus({ text: 'Markdown downloaded.' })
   }
 
   const doImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -74,7 +74,6 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
   return (
     <div className="settings">
       <h1 className="h-display">Settings</h1>
-      <p className="lede">Manage your data and device backups.</p>
       <section className="block data" aria-labelledby="data-title">
         <h2 className="block-title" id="data-title">
           Your data

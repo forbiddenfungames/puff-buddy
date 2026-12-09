@@ -126,7 +126,7 @@ test('the unnamed statistics group and filters with no remaining sessions are us
   assert.match(html, /First note/)
   const none = history([session], null, '', 'sessions', 'Missing strain')
   assert.match(none, /No matching sessions.*Show all sessions/)
-  assert.doesNotMatch(none, /Room to grow|First note/)
+  assert.doesNotMatch(none, /No finished sessions yet|First note/)
 })
 
 function detail(editing: boolean, canResume = true, justFinished = false, input = session) {
@@ -211,10 +211,13 @@ test('the active card keeps its live shortcut and empty sessions omit notes and 
   assert.match(html, /1 puff so far/)
   assert.match(html, /Open in Leafly/)
   assert.match(html, /First note/)
+  assert.match(html, /No finished sessions yet\.<\/p><p>This one’s still in progress\.<\/p>/)
   assert.doesNotMatch(html, /class="tally"|Edit session|Share session/)
   const empty = history([{ ...session, puffs: [] }])
   assert.match(empty, /0 puffs/)
   assert.doesNotMatch(empty, /<ol|effect-tag/)
+  assert.doesNotMatch(empty, /No finished sessions yet/)
+  assert.match(history([]), /No finished sessions yet\.<\/p><p>Start your first one in New session\.<\/p>/)
 })
 
 test('saved and just-finished details read oldest first and keep management actions in Edit', () => {
@@ -263,10 +266,10 @@ test('History searches across fields and filters the active card without showing
   assert.doesNotMatch(html, /Other strain|My live strain/)
   const liveOnly = history([other, session], active, 'my live')
   assert.match(liveOnly.replaceAll(/<\/?mark>/g, ''), /My live strain/)
-  assert.doesNotMatch(liveOnly, /Blue Dream|Other strain|Room to grow|No matching sessions/)
+  assert.doesNotMatch(liveOnly, /Blue Dream|Other strain|No finished sessions yet|No matching sessions/)
   const none = history([session], active, 'unrelated')
   assert.match(none, /No matching sessions/)
-  assert.doesNotMatch(none, /Blue Dream|My live strain|Room to grow/)
+  assert.doesNotMatch(none, /Blue Dream|My live strain|No finished sessions yet/)
   assert.match(history([other, session], active, '   '), /My live strain.*Other strain.*Blue Dream/)
 })
 

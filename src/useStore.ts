@@ -181,7 +181,7 @@ export function useStore() {
         return active.id
       },
 
-      /** Undo for an accidental "I am done!": reopens the session and its last puff. */
+      /** Reopens a finished session and its last puff. */
       resumeSession(id: string) {
         if (ref.current.active || !ref.current.sessions.some(s => s.id === id)) return false
         setStore(s => {

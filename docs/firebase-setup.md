@@ -1,4 +1,7 @@
-# Set up and release Puff Tracker sync
+# Set up and release Puff Buddy sync
+
+For changes to the name and logo shown during Google sign-in, follow the
+[branding release guide](branding-release.md).
 
 Use a separate Firebase project for development and staging. A build with
 no overrides uses the public web configuration in `src/cloud/project.ts`.
@@ -8,7 +11,7 @@ To test the guest journal without connecting to Firebase, set
 ## Configure a project
 
 1. In the [Firebase console](https://console.firebase.google.com/), register
-   a web app. Puff Tracker does not use Google Analytics.
+   a web app. Puff Buddy does not use Google Analytics.
 2. Enable Google sign-in under Authentication. Set the support email and
    authorize the deployed hostname. Enter only the hostname, without a port
    or project path. Authorize `localhost` only in development projects.
@@ -155,7 +158,7 @@ records for inactive accounts.
 The rules require authentication within the past five minutes to start or
 retry account deletion. After Google reauthentication, the app blocks new writes with an
 `erasedAccounts/{firebaseUid}` marker containing `erased: true`. The app deletes
-journal documents in batches and removes the Puff Tracker Authentication user.
+journal documents in batches and removes the Puff Buddy Authentication user.
 The marker protects against devices with still-valid credentials. If deletion
 is interrupted, reconnect and finish the deletion. The user's Google account
 is separate.

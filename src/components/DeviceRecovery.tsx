@@ -34,7 +34,7 @@ export function DeviceRecovery({ userId, email, cloud }: { userId: string; email
           <ul>{sessions.map(s => <li key={s.id}>{s.date} · {s.strain.name} · {s.puffs.length} puff{s.puffs.length === 1 ? '' : 's'}{copy.data?.active?.id === s.id ? ' · was active' : ''}</li>)}</ul>
         </> : <p className="sync-copy">This copy needs repair. Download the original data to keep it for recovery.</p>}
         <div className="recovery-actions">
-          <button type="button" className="sync-button" onClick={() => downloadFile(`puff-tracker-device-${dateStamp()}-${index + 1}.json`, copy.raw, 'application/json')}>Download device copy</button>
+          <button type="button" className="sync-button" onClick={() => downloadFile(`puff-buddy-device-${dateStamp()}-${index + 1}.json`, copy.raw, 'application/json')}>Download device copy</button>
           {copy.data && <button type="button" className="sync-button" disabled={disabled} onClick={() => void cloud.uploadDeviceCopy(copy)}>{pending ? 'Retry device upload' : 'Restore missing sessions'}</button>}
         </div>
       </div>

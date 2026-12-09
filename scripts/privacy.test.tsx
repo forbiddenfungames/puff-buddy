@@ -15,14 +15,14 @@ test('the public overview explains the journal and links to it without running t
   const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
   assert.doesNotMatch(about, /<script\b|<form\b|http-equiv=["']refresh/i)
-  assert.match(about, /Puff Tracker/)
+  assert.match(about, /Puff Buddy/)
   assert.match(about, /cannabis journal/i)
   assert.match(about, /No account required/i)
   assert.match(about, /Google sign-in is optional/i)
   assert.match(about, /Firebase/)
   assert.match(about, /<a\b[^>]*href="\.\/"[^>]*>Open journal/)
   for (const html of [home, policy]) {
-    assert.match(html, /<a\b[^>]*href="\.\/about\.html"[^>]*>About Puff Tracker<\/a>/)
+    assert.match(html, /<a\b[^>]*href="\.\/about\.html"[^>]*>About Puff Buddy<\/a>/)
   }
 })
 
@@ -41,7 +41,7 @@ test('the policy describes Google data access, recipients, protection and retent
 test('the public policy is a standalone page with data controls and a contact address', () => {
   const html = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
   assert.match(html, /<h1[^>]*>Privacy Policy<\/h1>/i)
-  assert.match(html, /Puff Tracker/)
+  assert.match(html, /Puff Buddy/)
   assert.match(html, /Google sign-in/i)
   assert.match(html, /Delete account/)
   assert.match(html, /href="mailto:forbiddenfungames@gmail\.com"/)

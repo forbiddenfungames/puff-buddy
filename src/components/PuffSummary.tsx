@@ -12,7 +12,6 @@ export function PuffSummary({ puff, number }: { puff: Puff; number: number }) {
     <section className="puff-summary appear" aria-labelledby="puff-summary-title">
       <header className="puff-summary-head">
         <div>
-          <span className="eyebrow">A little look back</span>
           <h2 id="puff-summary-title">Puff {number} recap</h2>
         </div>
         <span className="puff-completed">Completed</span>

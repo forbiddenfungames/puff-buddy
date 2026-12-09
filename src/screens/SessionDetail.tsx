@@ -83,7 +83,7 @@ export function SessionDetail({
   const puffs = preview.puffs.length
   const moodSummary = totals.length > 0 && (
     <section className="block">
-      <h2 className="block-title">Head, overall</h2>
+      <h2 className="block-title">How you felt</h2>
       <MoodTotals totals={totals} />
     </section>
   )
@@ -128,7 +128,7 @@ export function SessionDetail({
             Copy as text
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={onEdit}>Edit session</button>
-          {copied === 'ok' && <span className="detail-copied">Copied. Paste it into Google Docs or Notes.</span>}
+          {copied === 'ok' && <span className="detail-copied">Session copied.</span>}
           {copied === 'fail' && <span className="detail-copied is-error">Clipboard unavailable.</span>}
         </div>
       </div>}

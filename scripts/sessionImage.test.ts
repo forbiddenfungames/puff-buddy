@@ -55,6 +55,7 @@ test('a saved session renders History details, proportional puff positions and i
   assert.match(labels.find(label => label.text.includes('23:45 - 01:05'))!.font, /^500 15px /)
   assert.match(text, /Blue Dream.*Hybrid.*3 puffs.*0\.25 g/i)
   assert.match(text, /Happy ×2/)
+  assert.ok(labels.some(label => label.text === 'Puff Buddy'), 'shared image credits Puff Buddy')
   assert.match(text, /23:46 First note next line 23:47 Later note/)
   assert.doesNotMatch(text, /private-session-id/)
   const x = (puff: string) => labels.find(label => label.text === puff)!.x

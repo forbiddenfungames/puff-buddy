@@ -25,7 +25,7 @@ export default function App() {
 
 function DeviceTracker({ auth }: { auth: AuthState }) {
   const { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable } = useStore()
-  const backup = (name: string, raw: string) => downloadFile(`puff-tracker-${name}-${dateStamp()}.json`, raw, 'application/json')
+  const backup = (name: string, raw: string) => downloadFile(`puff-buddy-${name}-${dateStamp()}.json`, raw, 'application/json')
   return <Tracker key={journalKey} store={store} actions={actions} busy={auth.busy} privacy={{ clearGuest: eraseGuest }}
     saveState={saveError ? 'failed' : undefined}
     sync={<SyncBar auth={auth} saveError={saveError} unsaved={unsaved}
@@ -134,9 +134,9 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
   return (
     <div className="app">
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => setView({ name: 'session' })} aria-label={`Puff Tracker — ${live ? 'Live session' : 'New session'}`}>
+        <button type="button" className="brand" onClick={() => setView({ name: 'session' })} aria-label={`Puff Buddy — ${live ? 'Live session' : 'New session'}`}>
           <AppLogo className="brand-mark" size={47} />
-          <span className="brand-name">puff<span className="brand-sub">tracker</span></span>
+          <span className="brand-name">Puff <span className="brand-sub">Buddy</span></span>
           {live && <span className="brand-live" title="Session in progress" />}
         </button>
         <nav className="tabs" aria-label="Sections">
@@ -170,10 +170,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings'} aria-busy={busy}>{content}</fieldset>
       </main>
       <div className="app-footer">
-        <span className="app-footer-tagline"><AppLogo size={20} /> Your strain. Your pace. Your space.</span>
-        <span className="app-footer-build">
-          v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
-        </span>
+        v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
       </div>
     </div>
   )

@@ -19,8 +19,10 @@ const session: Session = {
 
 test('legacy arrays, original envelopes and edited backups preserve event identities', () => {
   const edited = { ...session, lastPuff: 5, puffs: [{ ...puff, n: 4 }] }
-  for (const raw of [JSON.stringify([edited]), JSON.stringify({ sessions: [edited] }),
-    exportJSON({ version: 1, active: null, sessions: [edited] })]) {
+  const exported = exportJSON({ version: 1, active: null, sessions: [edited] })
+  assert.equal(JSON.parse(exported).app, 'puff-tracker')
+  for (const raw of [JSON.stringify([edited]), JSON.stringify({ sessions: [edited] }), exported,
+    ...['puff-tracker', 'sesh'].map(app => JSON.stringify({ app, version: 1, sessions: [edited] }))]) {
     assert.deepEqual(parseImport(raw), { sessions: [edited], active: null })
   }
 })
@@ -68,7 +70,7 @@ test('encoded session, puff and event IDs must fit before any cloud writes begin
 
 test('unsupported versions and unrelated exports cannot be mistaken for this journal', () => {
   for (const metadata of [{ version: 2 }, { app: 'another-app' }]) {
-    assert.throws(() => parseImport(JSON.stringify({ ...metadata, sessions: [session] })), /Puff Tracker/)
+    assert.throws(() => parseImport(JSON.stringify({ ...metadata, sessions: [session] })), /Puff Buddy/)
   }
 })
 
@@ -141,4 +143,10 @@ test('readable copies keep a separate line per mood and note from the same popup
     assert.match(toMarkdown(blocks), /- \+0:01 😌 Relaxed\n- \+0:02 📝 felt <calm>/)
     assert.ok(toHTML(blocks).includes('<li>+0:02 📝 felt &lt;calm&gt;</li>'))
   }
+})
+
+test('downloaded and copied history use the Puff Buddy name', () => {
+  const history = historyBlocks([session])
+  assert.match(toMarkdown(history), /^# Puff Buddy log\n/)
+  assert.match(toHTML(history), /^<h1>Puff Buddy log<\/h1>/)
 })
