@@ -50,6 +50,21 @@ test('one action contributes once to the total whether GA4 is off or on; renders
   assert.equal(layer.filter(x => x[0] === 'event' && x[1] === 'journal_finished').length, 1)
 })
 
+test('revoking Google Analytics in Settings preserves default counts across reload; first-use Decline disables both', () => {
+  const settings = fixture()
+  settings.analytics.setUsageConsent('allowed')
+  settings.analytics.setUsageConsent('declined')
+  assert.equal(settings.analytics.getUsageConsent(), 'declined')
+  assert.equal(settings.counts.getAggregateEnabled(), true)
+  assert.equal(createAggregateCounts(endpoint, settings.target).getAggregateEnabled(), true)
+
+  const prompt = fixture()
+  prompt.counts.setAggregateEnabled(false)
+  prompt.analytics.setUsageConsent('declined')
+  assert.equal(prompt.analytics.getUsageConsent(), 'declined')
+  assert.equal(createAggregateCounts(endpoint, prompt.target).getAggregateEnabled(), false)
+})
+
 test('previous declines survive enabling GA4 and fresh page loads until aggregate counts are explicitly enabled', () => {
   const f = fixture('declined')
   assert.equal(f.counts.getAggregateEnabled(), false)

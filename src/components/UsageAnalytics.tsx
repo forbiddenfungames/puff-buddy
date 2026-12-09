@@ -77,15 +77,14 @@ export function UsageAnalyticsSetting() {
           <input type="checkbox" checked={countsEnabled} disabled={aggregateBlockedByPrivacySignal()}
             aria-describedby="aggregate-setting-description" onChange={event => {
               const enabled = event.target.checked
-              setAggregateEnabled(enabled)
-              setCountSaveFailed(enabled !== getAggregateEnabled())
+              setCountSaveFailed(!setAggregateEnabled(enabled) || enabled !== getAggregateEnabled())
             }} />
           Share aggregate counts
         </label>
         <p className="data-copy" id="aggregate-setting-description">{countsDescription} {aggregateBlockedByPrivacySignal()
           ? 'Global Privacy Control keeps aggregate counts off in this browser.'
           : 'This preference applies to this browser.'}</p>
-        {countSaveFailed && <p className="sync-error" role="alert">This browser couldn’t apply your choice. Aggregate counts are {countsEnabled ? 'on' : 'off'}.</p>}
+        {countSaveFailed && <p className="sync-error" role="alert">This browser couldn’t save your choice for future visits. Aggregate counts are {countsEnabled ? 'on' : 'off'} for this tab.</p>}
       </div>}
       {showGoogle && <div>
         <label className="trust-choice">

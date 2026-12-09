@@ -10,7 +10,7 @@ const adConsent = { ad_storage: 'denied', ad_user_data: 'denied', ad_personaliza
 type Hit = { event: UsageEvent | 'page_view'; screen?: UsageScreen }
 type TagWindow = Window & { puffUsageLayer?: IArguments[]; [key: `ga-disable-${string}`]: boolean }
 
-export function createUsageAnalytics(measurementId: string, browser?: Window, counters?: Pick<typeof aggregateCounts, 'count' | 'gaConsentChanged'>) {
+export function createUsageAnalytics(measurementId: string, browser?: Window, counters?: Pick<typeof aggregateCounts, 'count' | 'preserveAggregatePreference'>) {
   const target = browser as TagWindow | undefined
   const configured = !!target && /^G-[A-Z0-9]+$/.test(measurementId)
   const disableKey = `ga-disable-${measurementId}` as const
@@ -113,7 +113,6 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
   function applyConsent(next: UsageConsent) {
     if (!target || consent === next) return
     consent = next
-    counters?.gaConsentChanged(next === 'declined')
     target[disableKey] = next !== 'allowed'
     if (next === 'allowed') {
       if (tagConfigured) gtag('consent', 'update', { ...adConsent, analytics_storage: 'granted' })
@@ -142,6 +141,8 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
     },
     setUsageConsent(value: Exclude<UsageConsent, 'undecided'>) {
       if (!configured || !target || (value !== 'allowed' && value !== 'declined')) return
+      // Capture the counter default or a legacy opt-out before changing the old shared preference.
+      counters?.preserveAggregatePreference()
       try {
         target.localStorage.setItem(gaConsentKey, value)
         deniedInTab = false

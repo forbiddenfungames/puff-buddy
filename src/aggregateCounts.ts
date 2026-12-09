@@ -30,10 +30,13 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
     } catch { return false }
   }
 
-  function preserveDecline(declined: boolean) {
-    if (!configured || !target || !declined) return
+  function rememberAggregatePreference() {
+    if (!configured || !target) return
     try {
-      if (target.localStorage.getItem(preferenceKey) === null) target.localStorage.setItem(preferenceKey, 'disabled')
+      const storage = target.localStorage
+      if (storage.getItem(preferenceKey) !== null) return
+      const previouslyDeclined = storage.getItem(gaConsentKey) === 'declined'
+      storage.setItem(preferenceKey, previouslyDeclined ? 'disabled' : 'enabled')
     } catch { disabledInTab = true }
   }
 
@@ -45,7 +48,7 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
       storage.setItem(probe, '1')
       storageAvailable = storage.getItem(probe) === '1'
       storage.removeItem(probe)
-      preserveDecline(storage.getItem(gaConsentKey) === 'declined')
+      if (storage.getItem(gaConsentKey) === 'declined') rememberAggregatePreference()
     } catch { storageAvailable = false }
   }
   let lastEnabled = getAggregateEnabled()
@@ -58,7 +61,7 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
 
   if (configured && target) {
     target.addEventListener('storage', event => {
-      if (event.key === gaConsentKey) preserveDecline(event.newValue === 'declined')
+      if (event.key === gaConsentKey && event.newValue === 'declined') rememberAggregatePreference()
       if (event.key === preferenceKey || event.key === gaConsentKey || event.key === null) notify()
     })
   }
@@ -82,8 +85,8 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
       notify()
       return !disabledInTab
     },
-    gaConsentChanged(declined: boolean) {
-      preserveDecline(declined)
+    preserveAggregatePreference() {
+      rememberAggregatePreference()
       notify()
     },
     count(event: AggregateEvent) {
