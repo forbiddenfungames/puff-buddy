@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test, type TestContext } from 'node:test'
 import { EventEmitter, on } from 'node:events'
+import { channel } from 'node:diagnostics_channel'
 import { readFile } from 'node:fs/promises'
+import type { ClientHttp2Stream, IncomingHttpHeaders } from 'node:http2'
 import { initializeTestEnvironment, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, getDocsFromCache, onSnapshot, setDoc, writeBatch, type Firestore, type QuerySnapshot } from 'firebase/firestore'
 import { SessionRepository, type CloudSnapshot, type HistoryPage } from '../src/cloud/repository'
@@ -47,6 +49,41 @@ beforeEach(async () => {
 })
 after(async () => { await env?.cleanup() })
 registerEncryptedRepositoryCases(() => ({ dbA, dbB }))
+
+test('first-time setup finishes while its policy listener lags behind registration', async t => {
+  const { key, salt } = await passwordSetup()
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const original = note('before-encryption')
+  await b.start(session())
+  await b.addEvent('session-a', 1, original)
+  // Delay only the Firestore Listen stream. Transactions still see committed data.
+  let watch: ClientHttp2Stream | undefined
+  const streams = channel('http2.client.stream.created')
+  const captureWatch = (message: unknown) => {
+    const { stream, headers } = message as { stream: ClientHttp2Stream; headers: IncomingHttpHeaders }
+    if (headers[':path'] === '/google.firestore.v1.Firestore/Listen') watch = stream
+  }
+  streams.subscribe(captureWatch)
+  t.after(() => streams.unsubscribe(captureWatch))
+  await new Promise<void>((resolve, reject) => {
+    const stop = onSnapshot(marker, { includeMetadataChanges: true }, snapshot => {
+      if (!snapshot.metadata.fromCache && !snapshot.exists()) resolve()
+    }, reject)
+    t.after(stop)
+  })
+  assert.ok(watch, 'the policy listener opened its stream')
+  const updates = watch
+  updates.pause()
+  t.after(() => { updates.resume() })
+  await enablePasswordEncryption(dbA, 'alice', key, salt, async () => {
+    const release = setTimeout(() => updates.resume(), 500)
+    t.after(() => clearTimeout(release))
+  })
+  assert.deepEqual((await getDoc(doc(dbB, marker.path))).data(), { version: 2, keyId: key.keyId, salt, status: 'ready' })
+  const event = (await getDoc(doc(dbB, 'users/alice/events', recordId('session-a', 1, original.id)))).get('event')
+  assert.equal('text' in event, false)
+  assert.deepEqual(await decryptNote(key, 'alice', 'session-a', 1, event), original)
+})
 
 test('only the owner can enable note encryption and the key and ready state are permanent', async () => {
   const marker = doc(dbA, 'users/alice/security/notes')

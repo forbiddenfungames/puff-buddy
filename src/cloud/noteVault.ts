@@ -1,5 +1,5 @@
 import {
-  collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction,
+  collection, doc, documentId, getDocsFromServer, limit, orderBy, query, runTransaction,
   startAfter, waitForPendingWrites, type DocumentData, type DocumentReference, type Firestore, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { recordId } from './model'
@@ -113,7 +113,10 @@ async function migrateEvent(db: Firestore, uid: string, key: NoteKey, ref: Docum
 
 export async function migrateEncryptedNotes(db: Firestore, uid: string, key: NoteKey): Promise<void> {
   const marker = doc(db, 'users', uid, 'security', 'notes')
-  if (matchingPolicy((await getDocFromServer(marker)).data(), key).status === 'ready') return
+  // Read the committed policy directly. The active settings listener may still
+  // report a missing document immediately after the enrollment transaction.
+  const policy = await runTransaction(db, async tx => matchingPolicy((await tx.get(marker)).data(), key))
+  if (policy.status === 'ready') return
 
   // The marker closes all future plaintext writes. A stable document-ID
   // cursor visits the entire preexisting history even as clients edit it.
