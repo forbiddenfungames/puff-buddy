@@ -93,15 +93,18 @@ plaintext note writes are rejected. Keep those tabs online until pending edits
 sync, then reload them before enabling encryption. The owner chooses a journal
 password. The version 2 policy stores its public salt, key fingerprint and
 migration state. An interrupted migration resumes with the same password.
-Older backups and device caches can still contain plaintext. In staging,
-enable encryption on an account with existing notes. Sign in from a second
+Older backups and device caches can still contain plaintext. In staging, use
+an account with existing notes. In **Settings → Privacy & storage → Note encryption**,
+choose **Encrypt**, enter and confirm the journal password, and select **Trust
+this browser after sign-out**. Sign out and back in to verify trusted access. Sign in from a second
 browser, unlock with the password, and verify that new notes, old notes and
 imports contain only ciphertext in Firestore. Test an incorrect password and
 an interrupted migration. An unrecognized policy blocks setup and migration
 and preserves the account's existing records.
 
-To test turning encryption off, choose **Turn off encryption** in an unlocked
-journal and verify the account with Google. The policy changes from `ready`
+To test turning encryption off, choose **Decrypt** in an unlocked journal.
+Check that the dialog reflects this browser’s trust preference. Enter the
+current journal password and choose **Confirm with Google**. The policy changes from `ready`
 to `decrypting` while the browser converts existing notes. Use **Continue
 turning off encryption** if the operation is interrupted. Verify the policy
 reaches `off`, the notes retain their text, and a fresh browser opens the

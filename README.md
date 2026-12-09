@@ -67,25 +67,27 @@ Use **Forget this device** on each browser where you kept a copy.
 
 The app serves its [fonts](public/font-licenses.txt) and strain catalog locally. Opening a Leafly link
 sends the selected strain or custom search term to Leafly. Enabled Firebase
-services and optional reCAPTCHA Enterprise can contact Google. Signed-in users can choose **Settings → Privacy & storage → Encrypt data**
-for synced note text. Choose a journal passphrase of at least 15 characters, or
-let your browser’s password manager generate and save a password. You’ll need
+services and optional reCAPTCHA Enterprise can contact Google. To protect synced note text, open
+**Settings → Privacy & storage → Note encryption** and choose **Encrypt**.
+Enter and confirm a journal passphrase of at least 15 characters, or let
+your browser’s password manager generate and save one. You’ll need
 it to open your notes on a new browser. Resetting your Google password cannot
 recover your journal password. An unlocked browser encrypts new notes and
 imports before sync and converts existing cloud notes. Administrators can
 still read other fields such as moods, timestamps and strains. Guest journals,
 old local copies and exports can contain readable notes.
 
-On a private browser, select **Trust this browser after sign-out** when you
-enable encryption, unlock notes, or visit Settings with your journal unlocked.
+The **Encrypt** dialog starts with **Trust this browser after sign-out** unchecked.
+On a private browser, you can select it here or when you unlock your notes.
 Anyone who signs back in to the same account in that browser profile can then
 open its notes without entering the journal password. Leave this option off
-on shared browsers. Choose **Lock this tab and forget this browser** in
-Settings to remove trusted access.
+on shared browsers. To change it later, open the **Decrypt** dialog, change
+the checkbox and choose **Save trust preference**. Your notes stay encrypted.
+The same dialog offers **Lock this tab and forget this browser** on a trusted browser.
 
-To turn encryption off, open **Settings → Privacy & storage → Encrypt data**
-with your journal unlocked. Choose **Turn off encryption**, confirm, and verify
-your account with Google. Your browser decrypts the synced notes. Authorized
+To turn encryption off, choose **Decrypt** under **Note encryption**, enter
+your current journal password, then choose **Confirm with Google**. Your browser
+decrypts the synced notes. Authorized
 Firebase administrators can then read existing and future note text. If you
 close the tab midway, reopen the journal and choose **Continue turning off
 encryption** to finish.

@@ -7,9 +7,9 @@ import { readPolicySnapshot } from '../src/cloud/useNoteEncryptionPolicy'
 
 const noop = async () => {}
 const email = 'owner@example.com'
-const actions = { email, onEnable: noop, onRemember: noop, onLock: noop, onDisable: noop }
+const actions = { email, onEnable: noop, onVerifyPassword: noop, onSetTrust: noop, onLock: noop, onDisable: noop }
 
-function credentialForm(html: string) {
+function credentialForm(html: string, trusted = false) {
   assert.match(html, /<form[^>]*method="post"/i)
   const fields = html.match(/<input[^>]*>/g) ?? []
   const username = fields.find(f => /autocomplete="username"/i.test(f))
@@ -18,26 +18,59 @@ function credentialForm(html: string) {
   assert.match(username, /name="username"/)
   assert.match(html, /type="submit"/)
   assert.match(html, /Trust this browser after sign-out/)
-  assert.match(html, /same account in this browser profile/)
-  assert.match(html, /shared browsers/)
-  assert.doesNotMatch(html, /type="checkbox"[^>]*checked|recovery key|PB1-/i)
+  const checkbox = fields.find(f => /type="checkbox"/i.test(f))
+  assert.ok(checkbox)
+  assert.equal(/\bchecked\b/i.test(checkbox), trusted)
   return fields.filter(f => /type="password"/.test(f))
 }
 
-test('setup identifies both new-password fields and the account for a password manager', () => {
-  const html = renderToStaticMarkup(<EncryptionSetting enabled={false} busy={false} remembered={false} {...actions} />)
-  const passwords = credentialForm(html)
+function passwordDialog(enabled: boolean, remembered: boolean, busy = false) {
+  const html = renderToStaticMarkup(<EncryptionSetting {...actions} enabled={enabled} busy={busy} remembered={remembered} />)
+  const dialog = html.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/)?.[0]
+  assert.ok(dialog, 'the encryption control has a password dialog')
+  assert.doesNotMatch(dialog, /<dialog[^>]*\bopen\b/i)
+  assert.match(dialog, /aria-labelledby="/)
+  const row = html.replace(dialog, '')
+  const action = enabled ? 'Decrypt' : 'Encrypt'
+  const controls = row.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
+  assert.equal(controls.length, 1, 'Settings exposes one action outside its dialog')
+  assert.match(controls[0], new RegExp('>' + action + '</button>'))
+  assert.match(controls[0], /aria-haspopup="dialog"/)
+  assert.equal(/\bdisabled\b/.test(controls[0]), busy)
+  assert.doesNotMatch(row, /<input|<form|Trust this browser after sign-out|Lock this tab/)
+  assert.match(dialog, />Cancel<\/button>/)
+  return dialog
+}
+
+test('Encrypt is the sole settings action and opens setup fields for a password manager', () => {
+  const dialog = passwordDialog(false, false)
+  const passwords = credentialForm(dialog)
   assert.equal(passwords.length, 2)
   for (const field of passwords) {
     assert.match(field, /autocomplete="new-password"/i)
     assert.match(field, /minlength="15"/i)
     assert.match(field, /required/)
   }
-  assert.match(html, /Confirm journal password/)
-  assert.match(html, /Google Password Manager/)
-  assert.match(html, /Google password/i)
-  assert.match(html, /note text/i)
-  assert.match(html, /moods/i)
+  assert.match(dialog, /Confirm journal password/i)
+  assert.match(dialog, />Encrypt<\/button>/)
+})
+
+test('Decrypt is the sole settings action and uses the current password and the saved trust choice', () => {
+  for (const remembered of [true, false]) {
+    const dialog = passwordDialog(true, remembered)
+    const passwords = credentialForm(dialog, remembered)
+    assert.equal(passwords.length, 1)
+    assert.match(passwords[0], /autocomplete="current-password"/i)
+    assert.match(passwords[0], /required/)
+    assert.doesNotMatch(dialog, /autocomplete="new-password"/i)
+    assert.match(dialog, /authorized (Firebase )?administrators/i)
+    assert.match(dialog, /existing and future/i)
+  }
+})
+
+test('the settings trigger is disabled while the journal is busy', () => {
+  passwordDialog(false, false, true)
+  passwordDialog(true, false, true)
 })
 
 test('unlock offers a single current-password field and optional trust', () => {
@@ -46,34 +79,7 @@ test('unlock offers a single current-password field and optional trust', () => {
   assert.equal(passwords.length, 1)
   assert.match(passwords[0], /autocomplete="current-password"/i)
   assert.match(passwords[0], /required/)
-  assert.doesNotMatch(html, /new-password/i)
-})
-
-test('an unlocked journal can trust its browser later and identifies how to remove that trust', () => {
-  const current = renderToStaticMarkup(<EncryptionSetting enabled busy={false} remembered={false} {...actions} />)
-  assert.match(current, />Trust this browser after sign-out<\/button>/)
-  assert.match(current, />Lock this tab<\/button>/)
-  assert.match(current, /shared browsers/)
-  const remembered = renderToStaticMarkup(<EncryptionSetting enabled busy={false} remembered {...actions} />)
-  assert.match(remembered, /role="status"[^>]*>This browser is trusted/)
-  assert.match(remembered, />Lock this tab and forget this browser<\/button>/)
-  assert.doesNotMatch(remembered, />Trust this browser after sign-out<\/button>|recovery key/i)
-})
-
-test('only an unlocked encrypted journal offers a separate confirmation to decrypt synced notes', () => {
-  const enabled = renderToStaticMarkup(<EncryptionSetting enabled busy={false} remembered {...actions} />)
-  assert.match(enabled, /aria-haspopup="dialog"[^>]*>Turn off encryption<\/button>/)
-  const dialog = enabled.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/)?.[0]
-  assert.ok(dialog)
-  assert.doesNotMatch(dialog, /<dialog[^>]*\bopen\b|type="password"/)
-  assert.match(dialog, /existing and future (synced )?notes/i)
-  assert.match(dialog, /authorized (Firebase )?administrators/i)
-  assert.match(dialog, /Google sign-in/i)
-  assert.match(dialog, /confirm.*Google/i)
-  assert.match(dialog, />Cancel<\/button>/)
-  assert.match(dialog, />Decrypt synced notes<\/button>/)
-  const setup = renderToStaticMarkup(<EncryptionSetting enabled={false} busy={false} remembered={false} {...actions} />)
-  assert.doesNotMatch(setup, />Turn off encryption<\/button>|permanent for this account/i)
+  assert.doesNotMatch(html, /new-password|Confirm with Google|Decrypt synced notes/i)
 })
 
 test('empty cache and malformed encryption settings never authorize a plaintext journal', () => {

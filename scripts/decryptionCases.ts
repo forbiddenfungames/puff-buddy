@@ -43,11 +43,12 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     }
     await moods.commit()
     const wrong = await deriveNoteKey(uid, 'another test journal password', salt)
-    await assert.rejects(vault.disablePasswordEncryption(dbA, uid, wrong), /password/i)
+    const unexpectedTrustChange = async () => assert.fail('Trust changed without an active decryption')
+    await assert.rejects(vault.disablePasswordEncryption(dbA, uid, wrong, unexpectedTrustChange), /password/i)
     assert.equal((await getDocFromServer(marker)).get('status'), 'ready')
     await Promise.all([vault.disablePasswordEncryption(dbA, uid, key), vault.disablePasswordEncryption(dbB, uid, key)])
     assert.deepEqual((await getDocFromServer(marker)).data(), { version: 2, status: 'off', keyId: key.keyId })
-    await vault.disablePasswordEncryption(dbB, uid, key)
+    await vault.disablePasswordEncryption(dbB, uid, key, unexpectedTrustChange)
     await assert.rejects(vault.disablePasswordEncryption(dbB, uid, wrong))
     for (const eventId of ['a-note', 'z-note']) assert.deepEqual((await getDocFromServer(eventRef(dbB, eventId))).get('event'), note(eventId))
     assert.deepEqual((await getDocFromServer(eventRef(dbB, 'removed'))).data(), { sessionId: id, puff: 1, deleted: true })
@@ -72,7 +73,12 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     const sealed = (await getDocFromServer(damaged)).get('event')
     const changed = { ...sealed, at: sealed.at + 1 }
     await updateDoc(damaged, { event: changed })
-    await assert.rejects(vault.disablePasswordEncryption(dbA, uid, key), /could not be decrypted/i)
+    let confirmed = false
+    await assert.rejects(vault.disablePasswordEncryption(dbA, uid, key, async () => {
+      assert.equal((await getDocFromServer(marker)).get('status'), 'decrypting')
+      confirmed = true
+    }), /could not be decrypted/i)
+    assert.ok(confirmed, 'the browser can save the trust choice for an interrupted decryption')
     assert.equal((await getDocFromServer(marker)).get('status'), 'decrypting')
     assert.deepEqual((await getDocFromServer(damaged)).get('event'), changed)
     await assert.rejects(vault.migrateEncryptedNotes(dbB, uid, key))
