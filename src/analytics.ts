@@ -1,16 +1,16 @@
+import { aggregateCounts, gaConsentKey, journalActions } from './aggregateCounts'
+
 const screens = ['setup', 'live', 'history', 'statistics', 'detail', 'settings'] as const
-const actions = ['journal_started', 'journal_finished', 'journal_resumed', 'history_searched'] as const
 export type UsageScreen = typeof screens[number]
-export type UsageEvent = typeof actions[number]
+export type UsageEvent = typeof journalActions[number]
 export type UsageConsent = 'undecided' | 'allowed' | 'declined'
 
-const preferenceKey = 'puff-buddy.usage-consent.v1'
 const cookiePrefix = 'puffbuddy'
 const adConsent = { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }
 type Hit = { event: UsageEvent | 'page_view'; screen?: UsageScreen }
 type TagWindow = Window & { puffUsageLayer?: IArguments[]; [key: `ga-disable-${string}`]: boolean }
 
-export function createUsageAnalytics(measurementId: string, browser?: Window) {
+export function createUsageAnalytics(measurementId: string, browser?: Window, counters?: Pick<typeof aggregateCounts, 'count' | 'gaConsentChanged'>) {
   const target = browser as TagWindow | undefined
   const configured = !!target && /^G-[A-Z0-9]+$/.test(measurementId)
   const disableKey = `ga-disable-${measurementId}` as const
@@ -21,7 +21,7 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
     if (!configured) return 'undecided'
     if (deniedInTab) return 'declined'
     try {
-      const value = target?.localStorage.getItem(preferenceKey)
+      const value = target?.localStorage.getItem(gaConsentKey)
       return value === 'allowed' || value === 'declined' ? value : 'undecided'
     } catch { return 'undecided' }
   }
@@ -113,6 +113,7 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
   function applyConsent(next: UsageConsent) {
     if (!target || consent === next) return
     consent = next
+    counters?.gaConsentChanged(next === 'declined')
     target[disableKey] = next !== 'allowed'
     if (next === 'allowed') {
       if (tagConfigured) gtag('consent', 'update', { ...adConsent, analytics_storage: 'granted' })
@@ -128,7 +129,7 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
   if (configured && target) {
     target[disableKey] = consent !== 'allowed'
     target.addEventListener('storage', event => {
-      if (event.key === preferenceKey || event.key === null) applyConsent(readConsent())
+      if (event.key === gaConsentKey || event.key === null) applyConsent(readConsent())
     })
   }
 
@@ -142,12 +143,12 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
     setUsageConsent(value: Exclude<UsageConsent, 'undecided'>) {
       if (!configured || !target || (value !== 'allowed' && value !== 'declined')) return
       try {
-        target.localStorage.setItem(preferenceKey, value)
+        target.localStorage.setItem(gaConsentKey, value)
         deniedInTab = false
       } catch {
         if (value === 'declined') {
           deniedInTab = true
-          try { target.localStorage.removeItem(preferenceKey) } catch { /* Keep the tab opted out. */ }
+          try { target.localStorage.removeItem(gaConsentKey) } catch { /* Keep the tab opted out. */ }
         }
       }
       applyConsent(readConsent())
@@ -155,10 +156,13 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
     trackScreen(screen: UsageScreen) {
       if (!screens.includes(screen) || screen === currentScreen) return
       currentScreen = screen
+      if (screen === 'statistics') counters?.count('statistics_opened')
       send({ event: 'page_view', screen })
     },
     trackUsage(event: UsageEvent) {
-      if (actions.includes(event)) send({ event, screen: currentScreen })
+      if (!journalActions.includes(event)) return
+      counters?.count(event)
+      send({ event, screen: currentScreen })
     },
   }
 }
@@ -166,4 +170,4 @@ export function createUsageAnalytics(measurementId: string, browser?: Window) {
 const env = import.meta.env
 const measurementId = env?.VITE_FIREBASE_DISABLED === 'true' ? '' : env?.VITE_FIREBASE_MEASUREMENT_ID?.trim() ?? ''
 export const { analyticsAvailable, getUsageConsent, setUsageConsent, subscribeUsageConsent, trackUsage, trackScreen } =
-  createUsageAnalytics(measurementId, typeof window === 'undefined' ? undefined : window)
+  createUsageAnalytics(measurementId, typeof window === 'undefined' ? undefined : window, aggregateCounts)

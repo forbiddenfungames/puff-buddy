@@ -31,6 +31,12 @@ scheme and port can access its browser storage even under different paths.
 
 ## Enable usage analytics
 
+For default-on feature counts and their private daily report, see the
+[aggregate counter service](../counter-service/README.md). Its totals include
+actions from browsers that also opt in to GA4. Use the daily totals for action
+volume and GA4 for paths among consenting browsers. Adding counts across these
+reports would count some actions twice.
+
 1. In Firebase **Project settings → Integrations**, enable Google Analytics for
    the intended project. In the linked GA4 property, open **Admin → Data streams**
    and select Puff Tracker’s web stream. Copy its public `G-` measurement ID.

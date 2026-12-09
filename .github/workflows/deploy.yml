@@ -47,6 +47,7 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
           VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY }}
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
+          VITE_AGGREGATE_COUNTS_URL: ${{ vars.VITE_AGGREGATE_COUNTS_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
