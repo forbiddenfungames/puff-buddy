@@ -5,7 +5,7 @@ import {
 import { analyticsAvailable, getUsageConsent, setUsageConsent, subscribeUsageConsent } from '../analytics'
 
 const googleDescription = 'With your permission, Google Analytics uses a browser identifier to show how people move between screens and which features they use. Journal contents and account details stay out of these reports.'
-const countsDescription = 'Forbidden Fun Games counts journal starts, finishes and resumes, History searches, and Statistics views. Each action adds one to a daily total. We send the action name without a visitor ID or journal contents.'
+const countsDescription = 'Forbidden Fun Games counts app opens, journal starts, finishes and resumes, History searches, and Statistics views. Each action adds one to a daily total. We send the action name without a visitor ID or journal contents.'
 const noticeKey = 'puff-buddy.aggregate-notice.v1'
 
 function useUsagePreference() {

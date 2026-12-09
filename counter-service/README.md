@@ -31,6 +31,8 @@ In the Cloudflare dashboard, open **D1 SQL database → puff-usage-counts → St
 SELECT * FROM daily_usage_report ORDER BY day DESC LIMIT 30;
 ```
 
-Each row shows the five action totals for an active UTC date. An unused action is zero. A date with no events has no row. The public endpoint accepts increments and provides no read or reporting route.
+Each row shows six action totals for an active UTC date. `app_opened` counts a fresh app document once when it first becomes visible. Reloads identified by the browser, returning to an existing tab, and navigation between screens do not add another open. Opening the app in two new tabs can contribute two opens. Tabs that stay hidden contribute none.
+
+The `app_opened` column is blank (SQL `NULL`) on dates before the first recorded open. The first day covers only the time after rollout. On later active dates, zero means no opens were recorded. A date with no events has no row. The public endpoint accepts increments and provides no read or reporting route.
 
 Use these totals for action volume. GA4 separately receives opted-in actions, so adding its event counts would count some actions twice. A person can start or finish several journal sessions, and a session can cross midnight. These counters do not identify people or measure individual completion rates. Browser opt-outs, blocked or dropped requests, and automated submissions can affect the totals. The Origin check restricts ordinary browser submissions and does not authenticate a person.
