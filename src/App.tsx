@@ -12,7 +12,7 @@ import type { useCloudStore } from './cloud/useCloudStore'
 import { SyncBar } from './components/SyncBar'
 import { AppLogo } from './components/AppLogo'
 import { emptyHistorySearch } from './historySearch'
-import type { Store } from './types'
+import type { Session, Store } from './types'
 import { useNavigation } from './useNavigation'
 
 const AccountTracker = lazy(() => import('./cloud/AccountTracker'))
@@ -26,14 +26,14 @@ export default function App() {
 function DeviceTracker({ auth }: { auth: AuthState }) {
   const { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable } = useStore()
   const backup = (name: string, raw: string) => downloadFile(`puff-buddy-${name}-${dateStamp()}.json`, raw, 'application/json')
-  return <Tracker key={journalKey} store={store} actions={actions} busy={auth.busy} privacy={{ clearGuest: eraseGuest }}
+  return <DeviceJournal key={journalKey} store={store} actions={actions} busy={auth.busy} privacy={{ clearGuest: eraseGuest }}
     saveState={saveError ? 'failed' : undefined}
     sync={<SyncBar auth={auth} saveError={saveError} unsaved={unsaved}
       onBackup={() => backup('backup', exportJSON(store))}
       onOriginal={unreadable !== null ? () => backup('original', unreadable) : undefined} />} />
 }
 
-export function Tracker({ store, actions, sync, busy, userId, recovery, privacy, saveState }: {
+interface TrackerProps {
   store: Store
   actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
   recovery?: ReactNode
@@ -42,12 +42,23 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
   sync: ReactNode
   busy: boolean
   userId?: string
-}) {
-  const { view, navigate: setView, back } = useNavigation()
+  historyLoaded?: boolean
+  dataState?: 'loading' | 'cached'
+  loadStrainHistory?: () => Promise<Pick<Session, 'strain'>[]>
+}
+
+function DeviceJournal(props: TrackerProps) {
+  const navigation = useNavigation()
+  return <Tracker {...props} navigation={navigation} />
+}
+
+export function Tracker({ store, actions, sync, busy, userId, recovery, privacy, saveState,
+  historyLoaded = true, dataState, loadStrainHistory, navigation }: TrackerProps & { navigation: ReturnType<typeof useNavigation> }) {
+  const { view, navigate: setView, back } = navigation
   const [historySearch, setHistorySearch] = useState(emptyHistorySearch)
   const live = store.active
   useEffect(() => {
-    if (busy) return
+    if (busy || dataState === 'cached') return
     if (view.name === 'detail' && !store.sessions.some(s => s.id === view.id)) {
       setView({ name: live?.id === view.id ? 'session' : 'history' }, true)
     } else if (view.name === 'session' && view.dialog) {
@@ -56,7 +67,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         setView({ name: 'session' }, true)
       }
     }
-  }, [view, store.sessions, live, busy, setView])
+  }, [view, store.sessions, live, busy, dataState, setView])
   const resume = async (id: string) => {
     const resumed = await actions.resumeSession(id)
     if (resumed) setView({ name: 'session' })
@@ -99,12 +110,14 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         onNew={() => setView({ name: 'session' })}
       />
     ) : (
-      history()
+      <p className="sync-copy" role="status">{dataState === 'cached' ? 'Reconnect to load this session.' : 'Loading session…'}</p>
     )
   } else if (view.name === 'settings') {
-    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} />
+    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} dataState={dataState} />
   } else if (view.name === 'history') {
-    content = history()
+    content = historyLoaded ? history() : <p className="sync-copy" role="status">
+      {dataState === 'cached' ? 'Reconnect and retry sync to load your history.' : 'Loading journal history…'}
+    </p>
   } else if (live) {
     content = (
       <LiveScreen
@@ -126,7 +139,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} />
+    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} loadStrainHistory={loadStrainHistory} />
   }
 
   const showActionbar = view.name === 'session' && !!live
@@ -155,7 +168,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
             onClick={() => setView({ name: 'history' })}
           >
             History
-            {store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
+            {historyLoaded && !dataState && store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
           </button>
           <button
             type="button"

@@ -9,12 +9,14 @@ export function StrainPicker({
   value,
   onChange,
   sessions,
+  loadStrainHistory,
   query: q,
   onQueryChange,
 }: {
   value: SessionStrain | null
   onChange: (s: SessionStrain) => void
   sessions: readonly Pick<Session, 'strain'>[]
+  loadStrainHistory?: () => Promise<Pick<Session, 'strain'>[]>
   query: string
   onQueryChange: (query: string) => void
 }) {
@@ -22,6 +24,9 @@ export function StrainPicker({
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [visibleCount, setVisibleCount] = useState(8)
+  const [history, setHistory] = useState<Pick<Session, 'strain'>[] | null>(null)
+  const [historyFailed, setHistoryFailed] = useState(false)
+  const historyRequest = useRef<Promise<Pick<Session, 'strain'>[]> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
 
@@ -35,9 +40,35 @@ export function StrainPicker({
     }
   }, [])
 
+  useEffect(() => {
+    if (!loadStrainHistory) return
+    const read = () => {
+      if (!open || historyRequest.current) return
+      setHistoryFailed(false)
+      const request = loadStrainHistory()
+      historyRequest.current = request
+      request.then(rows => {
+        if (historyRequest.current === request) setHistory(rows)
+      }, () => {
+        if (historyRequest.current !== request) return
+        historyRequest.current = null
+        setHistoryFailed(true)
+      })
+    }
+    // An offline query can succeed with only the locally cached strain names.
+    const reconnect = () => {
+      historyRequest.current = null
+      setHistory(null)
+      read()
+    }
+    read()
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  }, [open, loadStrainHistory])
+
   const { matches, showCustom } = useMemo(() => open
-    ? getStrainSuggestions(all ?? [], sessions, q)
-    : { matches: [], showCustom: false }, [all, sessions, q, open])
+    ? getStrainSuggestions(all ?? [], loadStrainHistory && history ? [...sessions, ...history] : sessions, q)
+    : { matches: [], showCustom: false }, [all, sessions, loadStrainHistory, history, q, open])
   const results = matches.slice(0, visibleCount)
   const hasMore = results.length < matches.length
   const trimmed = q.trim()
@@ -160,6 +191,11 @@ export function StrainPicker({
             }
           }}
         >
+          {loadStrainHistory && !history && (
+            <li className="picker-empty" role="presentation"><span role="status">
+              {historyFailed ? 'Saved strains couldn’t load. Reopen the picker to try again.' : 'Loading saved strains…'}
+            </span></li>
+          )}
           {matches.length > 0 && (
             <li className="picker-empty" role="presentation">
               Showing {results.length} of {matches.length.toLocaleString()} strains.

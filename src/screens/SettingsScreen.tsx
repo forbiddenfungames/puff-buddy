@@ -7,7 +7,7 @@ import type { Store } from '../types'
 
 type Status = { text: string; error?: boolean }
 
-export function SettingsScreen({ store, onImport, synced = false, recovery, busy, privacy, saveFailed }: {
+export function SettingsScreen({ store, onImport, synced = false, recovery, busy, privacy, saveFailed, dataState }: {
   store: Store
   onImport: (data: ImportedData) => { added: number; skipped: number; closedActive: boolean } | Promise<{ added: number; skipped: number; closedActive: boolean }>
   synced?: boolean
@@ -15,6 +15,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
   recovery?: ReactNode
   privacy: PrivacyOptions
   saveFailed?: boolean
+  dataState?: 'loading' | 'cached'
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status | null>(null)
@@ -78,9 +79,11 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         <h2 className="block-title" id="data-title">
           Your data
         </h2>
-        <fieldset className="tracker-fields">
+        <fieldset className="tracker-fields" disabled={dataState === 'loading'}>
         <p className="data-copy">
-          {hasData
+          {dataState === 'loading' ? 'Loading your journal for export…'
+            : dataState === 'cached' ? 'Exports include only the records currently available on this device. Reconnect and sync for a complete backup.'
+            : hasData
             ? `${synced ? 'Your account has' : saveFailed ? 'This tab has' : 'This browser has'} ${plural(sessions.length, 'session')}, ${plural(totalPuffs, 'puff')}, ${plural(totalNotes, 'note')}${store.active ? ', plus the session in progress' : ''}, about ${storeSize(store)}.`
             : `${synced ? 'Sessions sync with your account.' : saveFailed ? 'Browser storage needs attention.' : 'Guest sessions live in this browser.'} Once you have sessions, export them here or bring a backup in from another device.`}
         </p>

@@ -9,9 +9,10 @@ import type { StartInput } from '../useStore'
 
 const PRESETS = [0.25, 0.5, 1, 1.5, 2]
 
-export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }: {
+export function SetupScreen({ onStart, sessions, loadStrainHistory, userId, rememberDraft = true }: {
   onStart: (input: StartInput) => void
   sessions: readonly Session[]
+  loadStrainHistory?: () => Promise<{ strain: SessionStrain }[]>
   userId?: string
   rememberDraft?: boolean
 }) {
@@ -62,7 +63,7 @@ export function SetupScreen({ onStart, sessions, userId, rememberDraft = true }:
 
         <div className="field">
           <span className="field-label" id="strain-label">Strain</span>
-          <StrainPicker value={strain} onChange={setStrain} sessions={suggestions}
+          <StrainPicker key={userId} value={strain} onChange={setStrain} sessions={suggestions} loadStrainHistory={loadStrainHistory}
             query={query ?? ''} onQueryChange={query => update({ query })} />
           {!strain && lastStrain && (
             <button type="button" className="link field-link" onClick={() => setStrain(lastStrain)}>

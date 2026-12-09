@@ -54,7 +54,7 @@ export function SyncBar({ auth, cloud, saveError, unsaved = !!saveError, onBacku
       {cloud?.notice && <p className="sync-copy" role="status">{cloud.notice}</p>}
       {(auth.error || cloud?.error) && <div className="sync-error" role="alert">
         <p>{auth.error || cloud?.error}</p>
-        {cloud?.error && <button className="sync-button" type="button" disabled={cloud.busy || cloud.pending} onClick={cloud.retry}>Retry sync</button>}
+        {cloud?.error && <button className="sync-button" type="button" disabled={cloud.busy || (cloud.pending && !cloud.loadFailed)} onClick={cloud.retry}>Retry sync</button>}
       </div>}
     </section>
   )

@@ -1,7 +1,7 @@
 import {
   collection, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, onSnapshotsInSync, query,
   runTransaction, setDoc, startAfter, where, writeBatch,
-  type Firestore, type QueryDocumentSnapshot, type Transaction,
+  type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot, type Transaction,
 } from 'firebase/firestore'
 import { closeSession, isSession, type ImportedData } from '../dataio'
 import { endTimeError } from '../sessionTiming'
@@ -10,6 +10,14 @@ import type { PuffEvent, Session, Store } from '../types'
 import { assembleStore, recordId, type ActiveRecord, type EventRecord, type PuffRecord, type SessionRecord } from './model'
 
 export interface CloudSnapshot { store: Store; pending: boolean; cached: boolean }
+export type JournalScope = 'all' | 'active' | { sessionId: string }
+
+interface SessionWatch {
+  session?: DocumentSnapshot
+  puffs?: QuerySnapshot
+  events?: QuerySnapshot
+  stop: (() => void)[]
+}
 
 const currentPuff = (s: SessionRecord) => s.puffNumbers ? (s.puffNumbers[s.puffNumbers.length - 1] ?? 0) : s.lastPuff
 const collections = ['sessions', 'puffs', 'events', 'state']
@@ -93,7 +101,8 @@ export class SessionRepository {
     if (writes) await batch.commit()
   }
 
-  subscribe(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void) {
+  subscribe(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, scope: JournalScope = 'all') {
+    if (scope !== 'all') return this.subscribeSessions(next, error, typeof scope === 'object' ? scope.sessionId : undefined)
     const data: Record<string, unknown[]> = {}
     let initial: Map<string, QueryDocumentSnapshot[]> | undefined = new Map()
     const metadata = new Map<string, { pending: boolean; cached: boolean }>()
@@ -121,6 +130,93 @@ export class SessionRepository {
       })
     }))
     return () => stop.forEach(unsubscribe => unsubscribe())
+  }
+
+  private subscribeSessions(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, detailId?: string) {
+    const watches = new Map<string, SessionWatch>()
+    const options = { includeMetadataChanges: true }
+    let state: DocumentSnapshot | undefined
+    let lastActive: string | null = null
+    let changed = false
+
+    const releaseUnused = (activeId: string | null, finishingId: string | null) => {
+      for (const [id, rows] of watches) {
+        if (id === activeId || id === detailId || id === finishingId) continue
+        rows.stop.forEach(stop => stop())
+        watches.delete(id)
+      }
+    }
+
+    const watch = (id: string) => {
+      if (watches.has(id)) return
+      const rows: SessionWatch = { stop: [] }
+      watches.set(id, rows)
+      rows.stop.push(onSnapshot(this.session(id), options, snapshot => {
+        rows.session = snapshot
+        changed = true
+      }, error))
+      for (const name of ['puffs', 'events'] as const) {
+        rows.stop.push(onSnapshot(query(this.group(name), where('sessionId', '==', id)), options, snapshot => {
+          rows[name] = snapshot
+          changed = true
+        }, error))
+      }
+    }
+
+    if (detailId !== undefined) watch(detailId)
+    const stopState = onSnapshot(this.active(), options, snapshot => {
+      state = snapshot
+      const activeId: string | null = snapshot.data()?.sessionId ?? null
+      if (activeId !== null) watch(activeId)
+      // The pointer can change again before an intermediate session finishes loading.
+      releaseUnused(activeId, lastActive)
+      changed = true
+    }, error)
+
+    const stopSync = onSnapshotsInSync(this.db, () => {
+      if (!changed || !state) return
+      const activeId: string | null = state.data()?.sessionId ?? null
+      const sessions: SessionRecord[] = [], puffs: PuffRecord[] = [], events: EventRecord[] = []
+      const metadata = [state.metadata]
+      for (const rows of watches.values()) {
+        if (!rows.session || !rows.puffs || !rows.events) return
+        if (rows.session.exists()) sessions.push(rows.session.data() as SessionRecord)
+        for (const row of rows.puffs.docs) puffs.push(row.data() as PuffRecord)
+        for (const row of rows.events.docs) events.push(row.data() as EventRecord)
+        metadata.push(rows.session.metadata, rows.puffs.metadata, rows.events.metadata)
+      }
+      const store = assembleStore(sessions, puffs, events, { sessionId: activeId })
+      if (activeId !== null && !store.active) return
+      // A cached session document may arrive before its puffs have loaded.
+      // Wait until it can be assembled before reporting a missing detail.
+      const detail = sessions.find(s => s.id === detailId)
+      if (detail && !detail.deleted && detail.endedAt !== null && !store.sessions.some(s => s.id === detailId)) return
+      // The finish transaction updates the pointer, session, and final puff.
+      // Publish its completed session once so queued edits can observe the commit.
+      if (lastActive !== null && lastActive !== activeId) {
+        const retiring = watches.get(lastActive)
+        const previous = retiring?.session?.data()
+        if (previous && !previous.deleted && !store.sessions.some(s => s.id === lastActive)) return
+        if (retiring?.events?.metadata.hasPendingWrites) return
+      }
+      releaseUnused(activeId, null)
+      lastActive = activeId
+      changed = false
+      next({ store, pending: metadata.some(m => m.hasPendingWrites), cached: metadata.some(m => m.fromCache) })
+    })
+    return () => {
+      stopSync()
+      stopState()
+      for (const rows of watches.values()) rows.stop.forEach(stop => stop())
+    }
+  }
+
+  async customStrains(): Promise<Pick<Session, 'strain'>[]> {
+    const snapshot = await getDocs(query(this.group('sessions'), where('strain.custom', '==', true)))
+    return snapshot.docs.map(row => row.data() as SessionRecord)
+      .filter(session => !session.deleted && session.endedAt != null)
+      .sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
+      .map(({ strain }) => ({ strain }))
   }
 
   private async current(tx: Transaction, expectedId: string, expectedPuff?: number) {

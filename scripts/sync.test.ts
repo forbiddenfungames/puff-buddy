@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, test } from 'node:test'
+import { after, before, beforeEach, test, type TestContext } from 'node:test'
+import { EventEmitter, on } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { initializeTestEnvironment, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, onSnapshot, setDoc, writeBatch, type Firestore, type QuerySnapshot } from 'firebase/firestore'
+import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, getDocsFromCache, onSnapshot, setDoc, writeBatch, type Firestore, type QuerySnapshot } from 'firebase/firestore'
 import { SessionRepository } from '../src/cloud/repository'
 import { migrateDevice } from '../src/cloud/migration'
 import { recordId } from '../src/cloud/model'
-import type { Session } from '../src/types'
+import type { Session, Store } from '../src/types'
 import { closeSession, exportJSON, parseImport } from '../src/dataio'
 import { deviceCopies } from '../src/cloud/deviceRecovery'
 import { OptimisticQueue } from '../src/cloud/optimisticQueue'
@@ -37,7 +38,109 @@ beforeEach(async () => {
 })
 after(async () => { await env?.cleanup() })
 
-test('optimistic puff, note and finish queue drains through real Firestore snapshots', async () => {
+function watchScope(t: TestContext, scope: 'active' | { sessionId: string }) {
+  const changes = new EventEmitter()
+  const updates = on(changes, 'store', { signal: t.signal })
+  const stop = b.subscribe(({ pending, cached, store }) => {
+    if (!pending && !cached) changes.emit('store', store)
+  }, error => changes.emit('error', error), scope)
+  t.after(async () => { stop(); await updates.return?.() })
+  return async (matches = (_store: Store) => true): Promise<Store> => {
+    for (;;) {
+      const { value } = await updates.next()
+      const [store] = value as [Store]
+      if (matches(store)) return store
+    }
+  }
+}
+
+// Only device A seeds data. Reading device B's cache while its listener is
+// attached catches broad network queries even if the UI filters their results.
+async function assertCachedSessions(expectedIds: string[]) {
+  for (const name of ['sessions', 'puffs', 'events']) {
+    const snapshot = await getDocsFromCache(collection(dbB, 'users/alice', name))
+    const ids = snapshot.docs.map(row => row.get(name === 'sessions' ? 'id' : 'sessionId'))
+    assert.deepEqual([...new Set(ids)].sort(), [...expectedIds].sort(), name)
+  }
+}
+
+async function startWithNote(id: string) {
+  await a.start(session(id))
+  await a.addEvent(id, 1, note(id))
+}
+
+test('active scope leaves archived journal documents unread on an idle open', async t => {
+  await startWithNote('archived')
+  await a.finish('archived', 1, 2000)
+  const nextStore = watchScope(t, 'active')
+  const store = await nextStore()
+  await assertCachedSessions([])
+  assert.equal(store.active, null)
+  assert.deepEqual(store.sessions, [])
+})
+
+test('active scope follows sessions started and ended by another device', async t => {
+  const nextStore = watchScope(t, 'active')
+  assert.equal((await nextStore()).active, null)
+  for (const id of ['first', 'second/legacy']) {
+    await startWithNote(id)
+    const started = await nextStore(store => store.active?.id === id && store.active.puffs[0]?.events.length === 1)
+    assert.equal(started.active?.puffs[0].events[0].id, id)
+    assert.deepEqual(started.sessions, [])
+    await a.finish(id, 1, 2000)
+    await nextStore(store => store.active === null)
+  }
+})
+
+test('detail scope reads only the selected journal and current active session', async t => {
+  const selected = 'view/legacy'
+  for (const id of ['unrelated', selected]) {
+    await startWithNote(id)
+    await a.finish(id, 1, 2000)
+  }
+  await startWithNote('live')
+  const nextStore = watchScope(t, { sessionId: selected })
+  const store = await nextStore(value => value.active?.id === 'live' && value.sessions.some(s => s.id === selected))
+  await assertCachedSessions([selected, 'live'])
+  assert.deepEqual(store.sessions.map(s => s.id), [selected])
+  assert.equal(store.sessions[0].puffs[0].events[0].id, selected)
+  assert.equal(store.active?.puffs[0].events[0].id, 'live')
+})
+
+test('custom strain lookup reads only custom session documents and returns finished entries newest first', async t => {
+  // An unfiltered session query or a read of puffs, events or state must fail,
+  // even when the caller would ultimately discard those documents.
+  const restricted = await initializeTestEnvironment({
+    projectId: 'demo-puff-tracker-custom-strains',
+    firestore: { host: '127.0.0.1', port: 8080, rules: `
+      rules_version = '2';
+      service cloud.firestore {
+        match /databases/{database}/documents/users/{uid}/sessions/{id} {
+          allow read: if request.auth.uid == uid && resource.data.strain.custom == true;
+        }
+      }` },
+  })
+  t.after(() => restricted.cleanup())
+  await restricted.clearFirestore()
+  await restricted.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    for (const [index, id] of ['a-older', 'z-newer', 'catalog', 'active', 'deleted'].entries()) {
+      const { puffs, ...entry } = session(id)
+      const strain = { name: id, type: 'hybrid', ...(id === 'catalog' ? {} : { custom: true }) }
+      batch.set(doc(db, 'users/alice/sessions', recordId(id)), {
+        ...entry, strain, startedAt: 1000 + index, endedAt: id === 'active' ? null : 2000,
+        lastPuff: puffs.length, deleted: id === 'deleted',
+      })
+    }
+    await batch.commit()
+  })
+  const db = restricted.authenticatedContext('alice').firestore() as unknown as Firestore
+  const strains = await new SessionRepository(db, 'alice').customStrains()
+  assert.deepEqual(strains, ['z-newer', 'a-older'].map(name => ({ strain: { name, type: 'hybrid', custom: true } })))
+})
+
+for (const scope of ['all', 'active'] as const) test(`optimistic puff, note and finish queue drains through ${scope} Firestore snapshots`, async () => {
   await a.start(session())
   const initial = await a.read()
   let done = () => {}, fail = (_error: unknown) => {}
@@ -46,7 +149,7 @@ test('optimistic puff, note and finish queue drains through real Firestore snaps
   const queue = new OptimisticQueue(initial, (_store, pending) => {
     if (submitted && !pending) done()
   }, fail)
-  const stop = a.subscribe(snapshot => queue.receive(snapshot.store), fail)
+  const stop = a.subscribe(snapshot => queue.receive(snapshot.store), fail, scope)
   try {
     const actions = optimisticActions(a, queue, () => true)
     actions.anotherPuff()

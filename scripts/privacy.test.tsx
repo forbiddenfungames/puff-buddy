@@ -5,6 +5,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as device from '../src/useStore'
 import * as drafts from '../src/setupDraft'
+import type { CloudState } from '../src/cloud/useCloudStore'
 import { SyncBar } from '../src/components/SyncBar'
 import { SessionDetail } from '../src/screens/SessionDetail'
 import type { Store } from '../src/types'
@@ -197,4 +198,26 @@ test('a sync outage does not block exporting the cache or forgetting the device'
   assert.doesNotMatch(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
   assert.match(html, /<button[^>]*disabled[^>]*>Import backup/)
+})
+
+test('Settings waits for account history before offering a complete journal export', async () => {
+  const { SettingsScreen } = await import('../src/screens/SettingsScreen')
+  const render = (dataState: 'loading' | 'cached') => renderToStaticMarkup(<SettingsScreen
+    store={store} busy synced dataState={dataState} onImport={() => { throw Error('unavailable') }}
+    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  const loading = render('loading')
+  assert.match(loading, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
+  assert.doesNotMatch(loading, /Your account has/)
+  assert.match(loading, /<button(?![^>]*disabled)[^>]*>Forget this device/)
+  const cached = render('cached')
+  assert.match(cached, /exports? include only/i)
+  assert.doesNotMatch(cached, /Your account has/)
+  assert.doesNotMatch(cached, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
+})
+
+test('a failed listener can be retried while a saved edit awaits its acknowledgement', () => {
+  const bar = (loadFailed: boolean) => renderToStaticMarkup(<SyncBar auth={{} as AuthState}
+    cloud={{ error: 'Connection failed', pending: true, loadFailed } as CloudState} />)
+  assert.match(bar(true), /<button(?![^>]*disabled)[^>]*>Retry sync/)
+  assert.match(bar(false), /<button[^>]*disabled[^>]*>Retry sync/)
 })

@@ -33,6 +33,10 @@ notes, moods and any active session. Choose **Keep on this device** to leave
 it available when signed out. Only upload your own records.
 
 **Signed-in history** syncs through Firebase Authentication and Cloud Firestore.
+Opening New session or Live syncs just the current session. A link to a
+finished session also loads that entry. Open History for the full journal and
+statistics, or Settings for a complete export. The History tab shows its
+session count once the full journal has loaded.
 A Google sign-in lasts for the browser tab session. The default Firestore
 cache lives in memory. Selecting **Keep an offline copy on this trusted device**
 before sign-in enables persistent caching. Regular sign-out clears your

@@ -150,9 +150,10 @@ Firestore keeps sessions, puffs, events and active state under
 `users/{firebaseUid}`. A removed session retains its ID and deletion flag.
 A removed event keeps its identifiers and deletion flag without the note or
 mood. Removing a puff updates the session's retained numbers and purges the
-puff and its events. On a complete server snapshot, the client can also
-clean up older deleted content and interrupted purges. This requires the
-account to reconnect. Publishing rules alone does not erase historical
+puff and its events. When the account opens History or Settings online,
+the complete server snapshot lets the client clean up older deleted content
+and interrupted purges. Retry sync after a failed edit also requests the
+complete journal. Publishing rules alone does not erase historical
 records for inactive accounts.
 
 The rules require authentication within the past five minutes to start or
@@ -163,8 +164,14 @@ The marker protects against devices with still-valid credentials. If deletion
 is interrupted, reconnect and finish the deletion. The user's Google account
 is separate.
 
-Every signed-in browser subscribes to the account's full history. Imports,
-cleanup and deletion can add reads, writes and deletes. Monitor
+On the signed-in New session or Live screen, the app listens to the active
+pointer and, if present, the active session and its puffs and events. A direct
+link to a finished session also loads that entry. Opening the strain picker
+can query sessions with saved custom strains. History (including Statistics)
+and Settings load the full journal for search, totals and exports. After that
+first full load the app shares the same subscription across screens until
+the account tracker closes. Imports, cleanup and deletion can add reads,
+writes and deletes. Monitor
 [Firestore usage and quotas](https://firebase.google.com/docs/firestore/quotas)
 before increasing traffic. If sync is unavailable, keep the current tab open,
 export a JSON backup and retry when service returns. A cached export may lack
