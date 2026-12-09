@@ -1,18 +1,14 @@
 import {
-  clearIndexedDbPersistence, initializeFirestore, memoryLocalCache,
+  clearIndexedDbPersistence, initializeFirestore,
   persistentLocalCache, persistentMultipleTabManager, terminate, type Firestore,
 } from 'firebase/firestore'
 import { app } from './firebase'
-import { trustedDevice } from './accountPrivacy'
 
 let current: Firestore | undefined
 
-export function databaseForUser(userId: string) {
-  if (!app) throw new Error('Sync is disabled.')
+export function journalDatabase() {
   return current ??= initializeFirestore(app, {
-    localCache: trustedDevice(userId)
-      ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-      : memoryLocalCache(),
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   })
 }
 

@@ -11,7 +11,8 @@ const update = (store: Store, id: string, fn: (s: Session) => Session): Store =>
   sessions: store.sessions.map(s => s.id === id ? fn(s) : s),
 })
 
-export function optimisticActions(repository: SessionRepository, queue: OptimisticQueue, allowed: (online: boolean) => boolean) {
+export function optimisticActions(repository: SessionRepository, queue: OptimisticQueue, allowed: (online: boolean) => boolean,
+  offline?: { needed: () => boolean; record: (kind: 'start' | 'finish', session: Session) => boolean }) {
   const eventChange = (id: string, event?: PuffEvent) => {
     const s = queue.store.active
     if (!s || !allowed(false)) return
@@ -30,11 +31,14 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
   }
   return {
     startSession(input: StartInput) {
-      if (queue.store.active || !allowed(true)) return
+      const local = offline?.needed() ? offline : undefined
+      if (queue.store.active || !allowed(!local)) return false
       const now = Date.now()
       const session: Session = { ...input, id: uid(), startedAt: now, puffs: [{ n: 1, startedAt: now, events: [] }] }
+      if (local) return local.record('start', session)
       queue.enqueue({ apply: store => ({ ...store, active: session }),
         confirmed: store => store.active?.id === session.id, save: () => repository.start(session) })
+      return true
     },
     addMood(emoji: string, label: string, groupId?: string) {
       const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) }
@@ -61,15 +65,18 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
     },
     finishSession(endedAt?: number) {
       const s = queue.store.active
-      if (!s || !allowed(true)) return null
+      const local = offline?.needed() ? offline : undefined
+      if (!s || !allowed(!local)) return null
       const now = Date.now(), end = endedAt ?? now
       const error = endTimeError(end, latestActivityAt(s), now)
       if (error) throw new Error(error)
       const n = s.puffs[s.puffs.length - 1].n
+      const finish = (session: Session): Session => ({ ...session, endedAt: end,
+        puffs: session.puffs.map(p => p.n === n ? { ...p, endedAt: end } : p) })
+      if (local) return local.record('finish', finish(s)) ? s.id : null
       queue.enqueue({
         apply: store => {
-          const session = sessionIn(store, s.id) ?? s
-          const finished = { ...session, endedAt: end, puffs: session.puffs.map(p => p.n === n ? { ...p, endedAt: end } : p) }
+          const finished = finish(sessionIn(store, s.id) ?? s)
           return { ...store, active: store.active?.id === s.id ? null : store.active,
             sessions: [finished, ...store.sessions.filter(x => x.id !== s.id)] }
         },

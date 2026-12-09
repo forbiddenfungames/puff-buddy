@@ -1,5 +1,6 @@
 import { parseStoredData, type ImportedData } from '../dataio'
 import { clearSetupDraft } from '../setupDraft'
+import { clearOfflineSessions } from './offlineSessions'
 
 export const DEVICE_KEY = 'puff-tracker.v1'
 export const DEVICE_OWNER = DEVICE_KEY + '.owner'
@@ -106,6 +107,7 @@ export function finishDeviceUpload(userId: string, raw: string) {
 }
 
 export function clearAccountDeviceCopies(userId: string) {
+  clearOfflineSessions(userId)
   if (localStorage.getItem(DEVICE_OWNER) === userId) {
     clearSetupDraft()
     for (const key of guestKeys) localStorage.removeItem(key)

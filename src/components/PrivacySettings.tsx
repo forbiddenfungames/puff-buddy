@@ -6,7 +6,6 @@ export interface PrivacyOptions {
   clearGuest?: () => void
   account?: {
     email: string
-    trusted: boolean
     forget: () => Promise<void>
     erase: () => Promise<void>
     pending: boolean
@@ -39,9 +38,7 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
     <section className="block data privacy" aria-labelledby="privacy-title">
       <h2 className="block-title" id="privacy-title">Privacy &amp; storage</h2>
       <p className="data-copy">{account
-        ? <>Signed in as <strong>{account.email}</strong>. {account.trusted
-            ? 'Offline storage is enabled. Signing out leaves the offline cache on this device.'
-            : 'This tab keeps synced sessions in memory. Keep it open until changes have synced.'}</>
+        ? <>Signed in as <strong>{account.email}</strong>. This browser saves loaded sessions for offline use. Copies can remain after sign-out. Choose <strong>Forget this device</strong> to clear them.</>
         : 'Guest sessions and unfinished strain searches are saved in this browser. Anyone using this browser profile can see them.'}</p>
       <details className="privacy-notice">
         <summary>How Puff Buddy uses your data</summary>

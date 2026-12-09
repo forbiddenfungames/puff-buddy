@@ -25,7 +25,7 @@ export function exportJSON(store: Store): string {
     exportedAt: new Date().toISOString(),
     sessions: store.sessions,
     active: store.active,
-  })
+  }, (key, value) => key === 'lifecycleRevision' ? undefined : value)
 }
 
 function onlyFields(value: unknown, keys: string[]) {
@@ -51,8 +51,9 @@ export function isSession(x: unknown): x is Session {
 }
 
 function validSession(x: unknown, enforceLimits: boolean): x is Session {
-  if (!onlyFields(x, ['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffs'])) return false
+  if (!onlyFields(x, ['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'lifecycleRevision', 'puffs'])) return false
   const s = x as Partial<Session>
+  if (s.lifecycleRevision !== undefined && (!Number.isSafeInteger(s.lifecycleRevision) || s.lifecycleRevision < 0)) return false
   if (!validId(s.id) || !validDate(s.date) || !timestamp(s.startedAt) ||
       (s.endedAt !== undefined && !timestamp(s.endedAt)) ||
       typeof s.grams !== 'number' || !Number.isFinite(s.grams) || s.grams <= 0) return false

@@ -5,8 +5,9 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as device from '../src/useStore'
 import * as drafts from '../src/setupDraft'
-import type { CloudState } from '../src/cloud/useCloudStore'
 import { SyncBar } from '../src/components/SyncBar'
+import { AccountMenu } from '../src/components/AccountMenu'
+import type { CloudState } from '../src/cloud/useCloudStore'
 import { SessionDetail } from '../src/screens/SessionDetail'
 import type { Store } from '../src/types'
 import type { AuthState } from '../src/cloud/useAuth'
@@ -50,11 +51,32 @@ test('the public policy is a standalone page with data controls and a contact ad
   assert.doesNotMatch(html, /<script\b|http-equiv=["']refresh/i)
 })
 
-test('the journal, overview and Google sign-in link directly to the same policy on both hosts', () => {
+test('guest sync status explains device storage and leaves authentication actions to Account', () => {
+  const guest = renderToStaticMarkup(<SyncBar auth={{ user: null, busy: false } as AuthState} />)
+  assert.match(guest, /Device only/)
+  assert.match(guest, /No account required/)
+  assert.doesNotMatch(guest, /Sign in with Google/)
+})
+
+test('healthy account sync renders no strip while sync and account messages stay visible', () => {
+  const member = { user: { uid: 'member' } } as AuthState
+  const render = (overrides: Partial<CloudState> = {}, auth = member) =>
+    renderToStaticMarkup(<SyncBar auth={auth} cloud={{ ready: true, ...overrides } as CloudState} />)
+  assert.equal(render(), '')
+  assert.match(render({ notice: 'Guest upload complete.' }), /Guest upload complete\./)
+  assert.match(render({}, { ...member, error: 'Try again.' }), /role="alert".*Try again\./)
+  assert.match(render({ pending: true }), /Pending sync/)
+  assert.match(render({ cached: true }), /Offline/)
+  assert.match(render({ ready: false }), /Loading your sessions/)
+  assert.match(render({ error: 'Write failed' }), /Retry sync/)
+})
+
+test('the journal footer and overview link directly to the same policy on both hosts', () => {
   const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const about = readFileSync(new URL('../public/about.html', import.meta.url), 'utf8')
-  const panel = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} />)
-  for (const html of [home, panel, about]) {
+  const footer = home.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0]
+  assert.ok(footer, 'Missing journal footer')
+  for (const html of [footer, about]) {
     const link = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Privacy Policy<\/a>/i)
     assert.ok(link, 'Missing public Privacy Policy link')
     for (const base of ['/', '/puff-tracker/']) {
@@ -116,17 +138,25 @@ test('guest clearing deletes its drafts and sessions without touching other acco
   assert.equal(localStorage.getItem('other-site'),'unrelated')
 })
 
-test('guest warning prevents account handoff and offers an emergency export', () => {
-  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} saveError="Storage full" onBackup={() => {}} />)
+test('a guest with unsaved edits can sign in or download an emergency backup', () => {
+  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved />)
+  const html = renderToStaticMarkup(<SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" onBackup={() => {}} />)
   assert.match(html, /role="alert".*Storage full/)
-  assert.match(html, /<button[^>]+disabled[^>]*>Sign in with Google/)
+  assert.match(menu, /<button(?![^>]*disabled)[^>]*>[^<]*<img[^>]+alt="Sign in with Google"/)
+  assert.match(menu, /Unsaved guest changes stay in this tab/)
   assert.match(html, /Download backup/)
 })
 
+test('a sign-in already in progress cannot start a second popup', () => {
+  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: true } as AuthState} />)
+  assert.match(menu, /<button[^>]+disabled[^>]*><span[^>]*>Signing in…<\/span><\/button>/)
+})
+
 test('a guest read error permits login for recovery before any new edits', () => {
-  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} saveError="Storage full" unsaved={false} />)
+  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved={false} />)
+  const html = renderToStaticMarkup(<SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" />)
   assert.match(html, /role="alert".*Storage full/)
-  assert.match(html, /<button(?![^>]*disabled)[^>]*>Sign in with Google/)
+  assert.match(menu, /<button(?![^>]*disabled)[^>]*>[^<]*<img[^>]+alt="Sign in with Google"/)
 })
 
 test('new identifiers in URLs and deletion markers use 128 random bits without a timestamp', () => {
@@ -135,14 +165,16 @@ test('new identifiers in URLs and deletion markers use 128 random bits without a
   for (const id of ids) assert.match(id, /^[0-9a-f]{32}$/)
 })
 
-test('Firebase project overrides are all-or-nothing', async () => {
+test('sign-in uses the bundled project even with the legacy disable flag and rejects partial overrides', async () => {
   const { resolveProject, projectConfig } = await import('../src/cloud/project')
   assert.deepEqual(resolveProject({}), projectConfig)
-  assert.deepEqual(resolveProject({ apiKey: '  ' }), projectConfig)
-  assert.equal(resolveProject({ projectId: 'staging' }), null)
-  assert.equal(resolveProject({ apiKey: 'other', authDomain: 'other.test', appId: 'a', projectId: ' ' }), null)
+  assert.deepEqual(resolveProject({ VITE_FIREBASE_DISABLED: 'true', VITE_FIREBASE_API_KEY: '  ' }), projectConfig)
+  assert.throws(() => resolveProject({ VITE_FIREBASE_PROJECT_ID: 'staging' }), /all four/i)
   const staging = { apiKey: 'example', authDomain: 'staging.test', appId: 'abc', projectId: 'staging' }
-  assert.deepEqual(resolveProject({ ...staging, projectId: ' staging ' }), staging)
+  assert.deepEqual(resolveProject({
+    VITE_FIREBASE_API_KEY: 'example', VITE_FIREBASE_AUTH_DOMAIN: 'staging.test',
+    VITE_FIREBASE_APP_ID: 'abc', VITE_FIREBASE_PROJECT_ID: ' staging ', VITE_FIREBASE_DISABLED: 'true',
+  }), staging)
 })
 
 test('finishing a session with storage unavailable does not claim success', () => {
@@ -151,11 +183,52 @@ test('finishing a session with storage unavailable does not claim success', () =
   assert.doesNotMatch(html, /Session saved/)
 })
 
-test('persistent cache is opt-in before login and guest upload is explained', () => {
-  const html = renderToStaticMarkup(<SyncBar auth={{ configured: true } as AuthState} />)
-  assert.match(html, /type="checkbox"/)
-  assert.doesNotMatch(html, /checked=""/)
-  assert.match(html, /Settings/)
+test('the account popup shows the identity above the account and Settings buttons', () => {
+  const html = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />)
+  const member = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: { uid: 'member', displayName: 'Ada Member' } } as AuthState} />)
+  for (const [menu, identity, action] of [[html, 'Guest', 'Sign in with Google'], [member, 'Ada Member', 'Sign out']]) {
+    const buttons = menu.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
+    assert.equal(buttons.length, 3, 'Expected Account, the sign-in or sign-out action, and Settings')
+    assert.ok(buttons[1].includes(action), `Expected ${action} as the first popup action`)
+    assert.ok(buttons[2].includes('Settings'), 'Expected Settings as the second popup action')
+    assert.ok(menu.includes(identity) && menu.indexOf(identity) < menu.indexOf(buttons[1]), `Expected ${identity} above the actions`)
+    assert.doesNotMatch(menu, /type="checkbox"/)
+    assert.doesNotMatch(menu, /href="\.\/privacy\.html"/)
+  }
+})
+
+test('every signed-out visitor can open Account to start Google sign-in', () => {
+  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />)
+  const trigger = menu.match(/<button\b([^>]*)>(.*?)<\/button>/)
+  assert.ok(trigger)
+  assert.match(trigger[1], /aria-label="Account"/)
+  assert.match(trigger[1], /aria-expanded="false"/)
+  assert.match(trigger[2], /^<svg\b[^>]*aria-hidden="true"/)
+  const panelId = trigger[1].match(/aria-controls="([^"]+)"/)?.[1]
+  assert.ok(panelId && menu.includes(`<div id="${panelId}" class="account-panel" hidden=""`))
+  assert.match(menu, /Sign in with Google/)
+  assert.match(menu, />Guest<\/span>/)
+})
+
+test('the account button uses the profile photo and the popup shows the name when an email is also available', () => {
+  const photoURL = 'https://lh3.googleusercontent.com/a/sample'
+  const auth = { user: { displayName: 'Ada Member', email: 'member@example.com', photoURL } } as AuthState
+  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={auth} />)
+  const button = menu.match(/<button\b[^>]*aria-label="Account"[^>]*>(.*?)<\/button>/)?.[1]
+  assert.ok(button?.includes(`src="${photoURL}"`), 'Missing photo on the Account button')
+  assert.match(menu, />Ada Member<\/span>/)
+})
+
+test('members can sign out after writes settle or when only durable account records await replay', () => {
+  const auth = { user: { email: 'member@example.com' } } as AuthState
+  const menu = (pending: boolean, canSignOutWithPending = false) => renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={auth}
+    cloud={{ ready: true, pending, canSignOutWithPending } as CloudState} />)
+  assert.match(menu(false), /member@example.com/)
+  assert.doesNotMatch(menu(false), /Sign in with Google/)
+  const signOutButton = (pending: boolean, durableOnly = false) => menu(pending, durableOnly).match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes('Sign out'))
+  assert.match(signOutButton(true) ?? '', /^<button[^>]+disabled/)
+  assert.match(signOutButton(false) ?? '', /^<button(?![^>]*disabled)[^>]*>/)
+  assert.match(signOutButton(true, true) ?? '', /^<button(?![^>]*disabled)[^>]*>/)
 })
 
 test('deleting an account requires fresh proof and a complete wipe before Auth deletion', async () => {
@@ -179,22 +252,11 @@ test('deleting an account requires fresh proof and a complete wipe before Auth d
   assert.deepEqual(steps, ['verify','erase','remove'])
 })
 
-test('temporary cache preference defaults to off, is account-specific and can be revoked', async () => {
-  const { trustDevice, trustedDevice } = await import('../src/cloud/accountPrivacy')
-  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: localStorage })
-  assert.equal(trustedDevice('alice'),false)
-  trustDevice('alice',true)
-  assert.equal(trustedDevice('alice'),true)
-  assert.equal(trustedDevice('bob'),false)
-  trustDevice('alice',false)
-  assert.equal(trustedDevice('alice'),false)
-})
-
 test('a sync outage does not block exporting the cache or forgetting the device', async () => {
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
   const html = renderToStaticMarkup(<SettingsScreen store={store} busy synced
     onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
   assert.doesNotMatch(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
   assert.match(html, /<button[^>]*disabled[^>]*>Import backup/)
@@ -204,7 +266,7 @@ test('Settings waits for account history before offering a complete journal expo
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
   const render = (dataState: 'loading' | 'cached') => renderToStaticMarkup(<SettingsScreen
     store={store} busy synced dataState={dataState} onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
   const loading = render('loading')
   assert.match(loading, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
   assert.doesNotMatch(loading, /Your account has/)
@@ -226,9 +288,20 @@ test('Settings exposes import and privacy before an account requests export data
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
   const html = renderToStaticMarkup(<SettingsScreen store={store} busy={false} synced
     onRequestJournal={() => {}} onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
   assert.match(html, /Prepare export/)
   assert.doesNotMatch(html, /Your account has|Export backup \(JSON\)/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Import backup/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
+})
+
+test('privacy settings explain automatic offline storage and how to clear account copies', async () => {
+  const { PrivacySettings } = await import('../src/components/PrivacySettings')
+  const guest = renderToStaticMarkup(<PrivacySettings busy={false} options={{}} />)
+  const member = renderToStaticMarkup(<PrivacySettings busy={false}
+    options={{ account: { email: 'member@example.com', pending: false, forget: async () => {}, erase: async () => {} } }} />)
+  assert.doesNotMatch(guest, /type="checkbox"/)
+  assert.match(member, /sessions.*offline/i)
+  assert.match(member, /after sign-out/i)
+  assert.match(member, /Forget this device/)
 })

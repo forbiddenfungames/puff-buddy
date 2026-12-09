@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { OptimisticQueue } from '../src/cloud/optimisticQueue'
 import { optimisticActions } from '../src/cloud/optimisticActions'
 import type { SessionRepository } from '../src/cloud/repository'
-import type { Store } from '../src/types'
+import type { Session, Store } from '../src/types'
 
 const initial = (): Store => ({ version: 1, sessions: [], active: {
   id: 'session', date: '2026-09-28', strain: { name: 'Test', type: 'hybrid' }, grams: 1,
@@ -21,6 +21,54 @@ function harness(store = initial()) {
   const actions = optimisticActions(repository, queue, () => true)
   return { queue, actions, calls, errors, get visible() { return visible }, get pending() { return pending } }
 }
+
+test('only an accepted start counts as a new journal session', () => {
+  const h = harness({ version: 1, sessions: [], active: null })
+  const input = { date: '2026-09-28', strain: { name: 'Test', type: 'hybrid' as const }, grams: 1 }
+  assert.equal(h.actions.startSession(input), true)
+  assert.ok(h.visible.active)
+  assert.equal(h.actions.startSession(input), false)
+})
+
+test('a disconnected start and finish persist the same session and user-selected times', async t => {
+  const h = harness({ version: 1, active: null, sessions: [] })
+  t.mock.method(Date, 'now', () => 200)
+  const saved: Session[] = []
+  const actions = optimisticActions({} as SessionRepository, h.queue, requiresNetwork => !requiresNetwork, {
+    needed: () => true,
+    record: (kind, session) => {
+      saved.push(session)
+      h.queue.receive(kind === 'start'
+        ? { version: 1, active: session, sessions: [] }
+        : { version: 1, active: null, sessions: [session] })
+      return true
+    },
+  })
+  const input = { date: '2026-07-12', strain: { name: 'Test', type: 'hybrid' as const }, grams: 1 }
+  assert.equal(actions.startSession(input), true)
+  assert.equal(actions.startSession(input), false)
+  assert.throws(() => actions.finishSession(199), /last puff/)
+  assert.equal(actions.finishSession(200), saved[0].id)
+  assert.equal(actions.finishSession(), null)
+  assert.equal(saved.length, 2)
+  assert.deepEqual(saved[1], { ...input, id: saved[0].id, startedAt: 200, endedAt: 200,
+    puffs: [{ n: 1, startedAt: 200, endedAt: 200, events: [] }] })
+  await tick()
+  assert.deepEqual(h.errors, [])
+})
+
+test('an offline save failure keeps the start form or live session open', () => {
+  const live = initial()
+  const h = harness(live)
+  const actions = optimisticActions({} as SessionRepository, h.queue, () => true, {
+    needed: () => true, record: () => false,
+  })
+  assert.equal(actions.finishSession(), null)
+  assert.deepEqual(h.visible.active, live.active)
+  h.queue.receive({ version: 1, sessions: [], active: null })
+  assert.equal(actions.startSession(live.active!), false)
+  assert.equal(h.visible.active, null)
+})
 
 test('rapid puff taps render immediately and save in order, preserving tap timestamps', async () => {
   const h = harness()

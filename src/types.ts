@@ -51,6 +51,8 @@ export interface Session {
   endedAt?: number
   /** Highest allocated puff number, retained when the last puff is discarded. */
   lastPuff?: number
+  /** Identifies this run of a synced session after reopening it from History. */
+  lifecycleRevision?: number
   puffs: Puff[]
 }
 

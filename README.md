@@ -8,10 +8,10 @@ or use Google sign-in to sync across devices.
 
 Use Node.js 22.12 or newer.
 
-For a device-only preview, create `.env.local` with
-`VITE_FIREBASE_DISABLED=true` before starting Vite. With no overrides, the app
-uses the public Firebase project in `src/cloud/project.ts`. Use a separate test
-project for development that needs sync.
+Google sign-in is available locally and in production. By default, the app uses
+the public Firebase project in `src/cloud/project.ts`. To test with a separate
+project, set all four Firebase web app values from `.env.example` in
+`.env.local`. You can also use the journal as a guest.
 
 ```sh
 npm ci
@@ -33,16 +33,19 @@ notes, moods and any active session. Choose **Keep on this device** to leave
 it available when signed out. Only upload your own records.
 
 **Signed-in history** syncs through Firebase Authentication and Cloud Firestore.
+Open **Account → Sign in with Google** in the top-right corner. Open **Account**
+to find **Settings**, check which account is signed in, or sign out.
 Opening New session or Live syncs just the current session. History shows
 the latest 20 finished sessions. Choose **Show more sessions** for older
 entries or **Show timeline and notes** to load one signed-in entry in detail.
 Search and Statistics use the entire journal. In Settings, **Prepare export
 and view totals** loads the journal for a backup or readable copy.
-A Google sign-in lasts for the browser tab session. The default Firestore
-cache lives in memory. Selecting **Keep an offline copy on this trusted device**
-before sign-in enables persistent caching. Regular sign-out clears your
-account setup draft. It can leave unfinished transfers and a trusted cache
-in browser storage.
+Google sign-in requires a connection and lasts for the browser tab session.
+After the deployed app has loaded online and cached its files, you can reopen
+it offline. Guest sessions stay in this browser. While signed in, the browser
+automatically saves the account records it loads for offline use. Regular
+sign-out clears your account setup draft. Cached records and unfinished
+transfers can remain on the device.
 
 **Settings → Privacy & storage** provides separate controls for each scope.
 
@@ -78,12 +81,20 @@ starting stay under the selected account in this browser. Open **Settings →
 Device recovery** on the same account to download or retry them. A successful
 upload removes the matching recovery copy.
 
-Wait for **Synced** before leaving. Offline mood taps and notes can queue,
-but closing or reloading a tab with an in-memory cache can lose unsynced
-changes. Starting, ending, editing or resuming sessions and moving to another
-puff require a connection. If browser storage fills up or sync reaches a
-quota, export a JSON backup before closing the tab. A browser cache can be
-incomplete when the device is offline.
+While signed in, you can start and finish sessions offline, including a session
+you started online and loaded on this device. You can add moods and notes to
+the current puff and start another session after finishing one. Puff Buddy saves
+these changes on this device across reloads. Open the app with the same account
+after reconnecting to sync them. Finished sessions keep the end time you recorded.
+If you leave an offline session running and another device already has an active
+session when you reconnect, the other session stays active. Puff Buddy ends the
+offline session at sync time and saves it in History. Moving to another puff, editing a
+finished session, and resuming one still require a connection.
+
+If browser storage fills up or sync reaches a quota, export the available
+data before closing the tab. An offline export can
+contain only the records this browser has loaded. For a full backup,
+reconnect and use **Prepare export and view totals** in Settings.
 
 JSON imports accept up to 16 MiB and 10,000 sessions per file, with at most
 10,000 puffs and events combined in a session. Keep the original file if
@@ -102,20 +113,19 @@ build works at both `/puff-tracker/` and the root of a custom domain.
 Give the journal a dedicated hostname to keep other projects from accessing
 its browser storage. Browser storage stays with the old hostname. Before
 switching, export guest history, let pending changes sync and authorize the
-new hostname in Firebase Authentication if you use sign-in.
+new hostname in Firebase Authentication.
 
-For device-only hosting, set the Actions variable `VITE_FIREBASE_DISABLED=true`
-and rebuild. For sync, follow the [Firebase rollout guide](docs/firebase-setup.md)
-before releasing. The Pages workflow cannot publish Firestore rules.
+Follow the [Firebase rollout guide](docs/firebase-setup.md) before releasing.
+Publish Firestore rules separately from the Pages workflow.
 `npm run check:rules` checks the recorded release against local rules.
 A successful check alone cannot confirm which rules Firebase currently serves.
 
 ## How it works
 
 1. **New session** — choose a date, search for a strain and enter grams with a
-   comma or a dot. The guest journal and trusted devices remember the strain,
-   unfinished search and amount as you edit them. Each account and signed-out
-   use have separate drafts. Tap **Log first puff** to
+   comma or a dot. This browser saves the strain, unfinished search and amount
+   as you edit them. Each account and the guest journal have separate drafts.
+   Tap **Log first puff** to
    start the session and puff 1.
 2. **Live** — the ember shows which puff you're on and a timer since it
    started. The glow is brightest right after a puff and cools over about

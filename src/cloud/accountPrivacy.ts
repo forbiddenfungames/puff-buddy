@@ -1,20 +1,3 @@
-const trustKey = 'puff-tracker.trusted-tab.v1'
-
-// Remember consent through reloads in this tab, never for a different account.
-export function trustedDevice(userId: string): boolean {
-  try { return sessionStorage.getItem(trustKey) === userId }
-  catch { return false }
-}
-
-export function trustDevice(userId: string, trusted: boolean) {
-  try {
-    if (trusted) sessionStorage.setItem(trustKey, userId)
-    else sessionStorage.removeItem(trustKey)
-  } catch {
-    // When storage is unavailable, the default is memory only.
-  }
-}
-
 export async function eraseWithReauthentication(steps: {
   verify: () => Promise<unknown>
   sameUser: () => boolean

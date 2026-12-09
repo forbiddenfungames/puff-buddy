@@ -4,33 +4,24 @@ import {
   indexedDBLocalPersistence, inMemoryPersistence, initializeAuth, setPersistence,
 } from 'firebase/auth'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
-import { resolveProject } from './project'
 
-const config = resolveProject({
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-})
-
-export const app = import.meta.env.VITE_FIREBASE_DISABLED !== 'true' && config ? initializeApp(config) : null
-export const firebaseConfigured = !!app
+export const app = initializeApp(__FIREBASE_CONFIG__)
 const siteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()
-if (app && siteKey) {
+if (siteKey) {
   initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(siteKey),
     isTokenAutoRefreshEnabled: true,
   })
 }
-export const auth = app ? initializeAuth(app, {
+export const auth = initializeAuth(app, {
   // Include legacy stores so the SDK can move existing logins out of them.
   persistence: [browserSessionPersistence, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence],
   popupRedirectResolver: browserPopupRedirectResolver,
-}) : null
+})
 
 // Only expose Auth after moving the previous build’s remembered login into
 // tab storage. The SDK removes its own previous entry during setPersistence.
-export async function useTabPersistence(client: NonNullable<typeof auth>) {
+export async function useTabPersistence(client: typeof auth) {
   await client.authStateReady()
   try { await setPersistence(client, browserSessionPersistence) }
   catch { await setPersistence(client, inMemoryPersistence) }

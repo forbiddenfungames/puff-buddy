@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { dateStamp, downloadFile, exportJSON } from './dataio'
 import type { PrivacyOptions } from './components/PrivacySettings'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -10,6 +10,7 @@ import { useStore } from './useStore'
 import { useAuth, type AuthState } from './cloud/useAuth'
 import type { useCloudStore } from './cloud/useCloudStore'
 import { SyncBar } from './components/SyncBar'
+import { AccountMenu } from './components/AccountMenu'
 import { AppLogo } from './components/AppLogo'
 import { emptyHistorySearch } from './historySearch'
 import type { Session, Store } from './types'
@@ -19,16 +20,32 @@ const AccountTracker = lazy(() => import('./cloud/AccountTracker'))
 
 export default function App() {
   const auth = useAuth()
-  if (auth.loading) return <div className="app"><p className="sync-copy" role="status">Loading your account…</p></div>
-  return auth.user ? <Suspense fallback={<div className="app"><p role="status">Loading your sessions…</p></div>}><AccountTracker key={auth.user.uid} auth={auth} /></Suspense> : <DeviceTracker auth={auth} />
+  const [unsavedGuest, setUnsavedGuest] = useState(false)
+  const showGuest = !auth.loading && !auth.user
+  return <>
+    {(showGuest || unsavedGuest) && <DeviceTracker auth={auth} visible={showGuest} onUnsavedChange={setUnsavedGuest} />}
+    {auth.loading ? <div className="app"><p className="sync-copy" role="status">Loading your account…</p></div>
+      : auth.user && <Suspense fallback={<div className="app"><p role="status">Loading your sessions…</p></div>}>
+        <AccountTracker key={auth.user.uid} auth={auth} />
+      </Suspense>}
+  </>
 }
 
-function DeviceTracker({ auth }: { auth: AuthState }) {
+function DeviceTracker({ auth, visible, onUnsavedChange }: {
+  auth: AuthState
+  visible: boolean
+  onUnsavedChange: (unsaved: boolean) => void
+}) {
   const { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable } = useStore()
+  // Keep failed guest writes in this tab through sign-in. Clean journals
+  // remount from storage after sign-out, including any guest-history upload.
+  useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange])
+  if (!visible) return null
   const backup = (name: string, raw: string) => downloadFile(`puff-buddy-${name}-${dateStamp()}.json`, raw, 'application/json')
   return <DeviceJournal key={journalKey} store={store} actions={actions} busy={auth.busy} privacy={{ clearGuest: eraseGuest }}
     saveState={saveError ? 'failed' : undefined}
-    sync={<SyncBar auth={auth} saveError={saveError} unsaved={unsaved}
+    account={{ auth, unsaved }}
+    sync={<SyncBar auth={auth} saveError={saveError}
       onBackup={() => backup('backup', exportJSON(store))}
       onOriginal={unreadable !== null ? () => backup('original', unreadable) : undefined} />} />
 }
@@ -40,6 +57,7 @@ interface TrackerProps {
   privacy: PrivacyOptions
   saveState?: 'failed' | 'pending'
   sync: ReactNode
+  account: Pick<ComponentProps<typeof AccountMenu>, 'auth' | 'cloud' | 'unsaved'>
   busy: boolean
   userId?: string
   historyLoaded?: boolean
@@ -56,7 +74,7 @@ function DeviceJournal(props: TrackerProps) {
   return <Tracker {...props} navigation={navigation} />
 }
 
-export function Tracker({ store, actions, sync, busy, userId, recovery, privacy, saveState,
+export function Tracker({ store, actions, account, sync, busy, userId, recovery, privacy, saveState,
   historyLoaded = true, historyRequested, requestJournal, historyPage, watchSession,
   dataState, loadStrainHistory, navigation }: TrackerProps & { navigation: ReturnType<typeof useNavigation> }) {
   const { view, navigate: setView, back } = navigation
@@ -149,7 +167,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} loadStrainHistory={loadStrainHistory} />
+    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} loadStrainHistory={loadStrainHistory} />
   }
 
   const showActionbar = view.name === 'session' && !!live
@@ -162,31 +180,29 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
           <span className="brand-name">Puff <span className="brand-sub">Buddy</span></span>
           {live && <span className="brand-live" title="Session in progress" />}
         </button>
-        <nav className="tabs" aria-label="Sections">
-          <button
-            type="button"
-            className={'tab' + (view.name === 'session' ? ' is-on' : '')}
-            aria-current={view.name === 'session' ? 'page' : undefined}
-            onClick={() => setView({ name: 'session' })}
-          >
-            <span className="tab-icon" aria-hidden="true">{live ? '●' : '+'}</span> {live ? 'Live' : 'New session'}
-          </button>
-          <button
-            type="button"
-            className={'tab' + (view.name === 'history' || view.name === 'detail' ? ' is-on' : '')}
-            aria-current={view.name === 'history' || view.name === 'detail' ? 'page' : undefined}
-            onClick={() => setView({ name: 'history' })}
-          >
-            History
-            {historyLoaded && !dataState && store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
-          </button>
-          <button
-            type="button"
-            className={'tab' + (view.name === 'settings' ? ' is-on' : '')}
-            aria-current={view.name === 'settings' ? 'page' : undefined}
-            onClick={() => setView({ name: 'settings' })}
-          >Settings</button>
-        </nav>
+        <div className="header-actions">
+          <nav className="tabs" aria-label="Sections">
+            <button
+              type="button"
+              className={'tab' + (view.name === 'session' ? ' is-on' : '')}
+              aria-current={view.name === 'session' ? 'page' : undefined}
+              onClick={() => setView({ name: 'session' })}
+            >
+              <span className="tab-icon" aria-hidden="true">{live ? '●' : '+'}</span> {live ? 'Live' : 'New session'}
+            </button>
+            <button
+              type="button"
+              className={'tab' + (view.name === 'history' || view.name === 'detail' ? ' is-on' : '')}
+              aria-current={view.name === 'history' || view.name === 'detail' ? 'page' : undefined}
+              onClick={() => setView({ name: 'history' })}
+            >
+              History
+              {historyLoaded && !dataState && store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
+            </button>
+          </nav>
+          <AccountMenu {...account} settingsActive={view.name === 'settings'}
+            onSettings={() => setView({ name: 'settings' })} />
+        </div>
       </header>
       {sync}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>

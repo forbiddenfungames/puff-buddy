@@ -1,7 +1,7 @@
 import {
   collection, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, onSnapshotsInSync, orderBy, query,
-  runTransaction, setDoc, startAfter, where, writeBatch,
-  type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot, type Transaction,
+  runTransaction, setDoc, startAfter, waitForPendingWrites, where, writeBatch,
+  type DocumentData, type DocumentReference, type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot, type Transaction,
 } from 'firebase/firestore'
 import { closeSession, isSession, type ImportedData } from '../dataio'
 import { endTimeError } from '../sessionTiming'
@@ -10,7 +10,8 @@ import type { PuffEvent, Session, SessionSummary, Store } from '../types'
 import { assembleStore, recordId, type ActiveRecord, type EventRecord, type PuffRecord, type SessionRecord } from './model'
 
 export interface CloudSnapshot { store: Store; pending: boolean; cached: boolean; incomplete?: true }
-export type JournalScope = 'all' | 'active' | { sessionId: string }
+export type JournalScope = 'all' | 'active' | { sessionId: string; localActive?: boolean }
+type OfflineSessionResult = 'active' | 'finished' | 'filed' | 'deleted' | 'changed'
 
 export interface HistoryPage {
   sessions: SessionSummary[]
@@ -188,7 +189,7 @@ export class SessionRepository {
   }
 
   subscribe(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, scope: JournalScope = 'all') {
-    if (scope !== 'all') return this.subscribeSessions(next, error, typeof scope === 'object' ? scope.sessionId : undefined)
+    if (scope !== 'all') return this.subscribeSessions(next, error, typeof scope === 'object' ? scope : undefined)
     const data: Record<string, unknown[]> = {}
     let initial: Map<string, QueryDocumentSnapshot[]> | undefined = new Map()
     const metadata = new Map<string, { pending: boolean; cached: boolean }>()
@@ -218,7 +219,9 @@ export class SessionRepository {
     return () => stop.forEach(unsubscribe => unsubscribe())
   }
 
-  private subscribeSessions(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, detailId?: string) {
+  private subscribeSessions(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void,
+    detailScope?: { sessionId: string; localActive?: boolean }) {
+    const detailId = detailScope?.sessionId
     const watches = new Map<string, SessionWatch>()
     const options = { includeMetadataChanges: true }
     let state: DocumentSnapshot | undefined
@@ -271,16 +274,19 @@ export class SessionRepository {
         for (const row of rows.events.docs) events.push(row.data() as EventRecord)
         metadata.push(rows.session.metadata, rows.puffs.metadata, rows.events.metadata)
       }
-      const store = assembleStore(sessions, puffs, events, { sessionId: activeId })
+      const detail = detailId === undefined ? undefined : watches.get(detailId)?.session
+      // This device can use the staged session before the shared pointer is claimed.
+      const visibleActive = detailScope?.localActive && detail?.exists() && detail.get('endedAt') === null
+        ? detailScope.sessionId : activeId
+      const store = assembleStore(sessions, puffs, events, { sessionId: visibleActive })
       const cached = metadata.some(m => m.fromCache)
       const pending = metadata.some(m => m.hasPendingWrites)
-      const detail = detailId === undefined ? undefined : watches.get(detailId)?.session
       // The finish transaction updates the pointer, session, and final puff.
       // Publish its completed session once so queued edits can observe the commit.
       const retiring = lastActive !== null && lastActive !== activeId ? watches.get(lastActive) : undefined
       const previous = retiring?.session?.data()
       const missingFinished = (id: string) => !store.sessions.some(s => s.id === id)
-      if ((activeId !== null && !store.active)
+      if ((visibleActive !== null && !store.active)
         || (detail && !detail.exists() && detail.metadata.fromCache)
         || (detail?.exists() && !detail.get('deleted') && detail.get('endedAt') !== null && missingFinished(detail.get('id')))
         || (previous && !previous.deleted && missingFinished(previous.id))) {
@@ -333,14 +339,73 @@ export class SessionRepository {
     }
   }
 
+  private writeFirstPuff(writer: { set(ref: DocumentReference, data: DocumentData): void }, session: Session, endedAt: number | null) {
+    const { puffs, ...s } = session
+    writer.set(this.session(s.id), { ...s, endedAt, lastPuff: 1, deleted: false })
+    writer.set(this.puff(s.id, 1), { ...parent(s.id), n: 1, startedAt: puffs[0].startedAt, endedAt })
+  }
+
+  stageOfflineStart(session: Session) {
+    // Queue the parent and puff before any events; only reconciliation sets the
+    // shared pointer. The caller stages a freshly generated local ID exactly once.
+    const batch = writeBatch(this.db)
+    this.writeFirstPuff(batch, session, null)
+    return batch.commit()
+  }
+
+  async reconcileOfflineSession(session: Session, origin: 'local' | 'cloud'): Promise<OfflineSessionResult> {
+    // Wait for this device's queued parents, moods and notes before inspecting the server.
+    await waitForPendingWrites(this.db)
+    const { id, endedAt } = session
+    const expected = session.puffs[session.puffs.length - 1]
+    let latestEvent = 0
+    const events = await getDocsFromServer(query(this.group('events'), where('sessionId', '==', id)))
+    for (const row of events.docs) {
+      if (!row.get('deleted')) latestEvent = Math.max(latestEvent, row.get('event.at') ?? 0)
+    }
+
+    return runTransaction(this.db, async tx => {
+      const [state, record, puff] = await Promise.all([
+        tx.get(this.active()), tx.get(this.session(id)), tx.get(this.puff(id, expected.n)),
+      ])
+      const activeId: string | null = state.data()?.sessionId ?? null
+      const saved = record.data() as SessionRecord | undefined
+      if (saved?.deleted || (!saved && origin === 'cloud')) return 'deleted'
+      const sameRun = (saved?.lifecycleRevision ?? 0) === (session.lifecycleRevision ?? 0)
+      if (saved && saved.endedAt !== null) {
+        return endedAt === undefined || (sameRun && endedAt === saved.endedAt) ? 'finished' : 'changed'
+      }
+      if (saved && (!sameRun || currentPuff(saved) !== expected.n || saved.lastPuff !== lastPuffNumber(session)
+        || puff.data()?.startedAt !== expected.startedAt)) return 'changed'
+      if (origin === 'cloud' && activeId !== id) return 'changed'
+
+      const fileConflict = activeId !== null && activeId !== id && endedAt === undefined
+      const earliest = Math.max(session.startedAt, expected.startedAt, latestEvent)
+      const adjustedEnd = endedAt !== undefined && endedAt < earliest
+      // Another device can keep using a synced session. A staged local session,
+      // however, has no shared pointer until replay: file it with every event.
+      if (adjustedEnd && (origin === 'cloud' || activeId === id)) return 'changed'
+      const finish = endedAt !== undefined ? Math.max(endedAt, earliest)
+        : fileConflict ? Math.max(Date.now(), earliest) : null
+      if (!saved) this.writeFirstPuff(tx, session, finish)
+      else if (finish !== null) {
+        tx.update(this.puff(id, expected.n), { ...parent(id), endedAt: finish })
+        tx.update(this.session(id), { endedAt: finish })
+      }
+      if (finish === null && activeId === null) tx.set(this.active(), { sessionId: id })
+      if (finish !== null && activeId === id) tx.set(this.active(), { sessionId: null })
+      if (adjustedEnd) return 'changed'
+      if (fileConflict) return 'filed'
+      return finish === null ? 'active' : 'finished'
+    })
+  }
+
   async start(session: Session) {
     await runTransaction(this.db, async tx => {
       const state = await tx.get(this.active())
       if (state.data()?.sessionId) throw new Error('You already have an active session on another device. Open Live to continue it.')
-      const { puffs, ...s } = session
-      tx.set(this.session(s.id), { ...s, endedAt: null, lastPuff: 1, deleted: false })
-      tx.set(this.puff(s.id, 1), { ...parent(s.id), n: 1, startedAt: puffs[0].startedAt, endedAt: null })
-      tx.set(this.active(), { sessionId: s.id })
+      this.writeFirstPuff(tx, session, null)
+      tx.set(this.active(), { sessionId: session.id })
     })
   }
 
@@ -374,12 +439,13 @@ export class SessionRepository {
       const s = snapshot.data() as SessionRecord | undefined
       if (!s || s.deleted) throw new Error('This session was deleted on another device.')
       const last = currentPuff(s)
+      const reopened = { endedAt: null, lifecycleRevision: (s.lifecycleRevision ?? 0) + 1 }
       if (last) {
-        tx.update(this.session(id), { endedAt: null })
+        tx.update(this.session(id), reopened)
         tx.update(this.puff(id, last), { ...parent(id), endedAt: null })
       } else {
         const n = s.lastPuff + 1
-        tx.update(this.session(id), { endedAt: null, lastPuff: n, puffNumbers: [n] })
+        tx.update(this.session(id), { ...reopened, lastPuff: n, puffNumbers: [n] })
         tx.set(this.puff(id, n), { ...parent(id), n, startedAt: Date.now(), endedAt: null })
       }
       tx.set(this.active(), { sessionId: id })

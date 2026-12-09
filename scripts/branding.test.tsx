@@ -7,7 +7,7 @@ import { SetupScreen } from '../src/screens/SetupScreen'
 import { Ember } from '../src/components/Ember'
 
 test('only the large homepage illustration uses the colorful mascot', () => {
-  const setup = renderToStaticMarkup(<SetupScreen sessions={[]} rememberDraft={false} onStart={() => {}} />)
+  const setup = renderToStaticMarkup(<SetupScreen sessions={[]} onStart={() => {}} />)
   const [intro, form] = setup.split('</section>')
   assert.match(intro, /<img[^>]*src="\.\/mascot\.webp"[^>]*alt=""/)
   assert.equal(form.match(/src="\.\/puff-tracker\.svg"/g)?.length, 2)
@@ -18,7 +18,7 @@ test('only the large homepage illustration uses the colorful mascot', () => {
 test('the journal, timer and privacy page use the same local logo as both favicons', () => {
   const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
-  const setup = renderToStaticMarkup(<SetupScreen sessions={[]} rememberDraft={false} onStart={() => {}} />)
+  const setup = renderToStaticMarkup(<SetupScreen sessions={[]} onStart={() => {}} />)
   const timer = renderToStaticMarkup(<Ember n={1} startedAt={1} />)
 
   for (const html of [home, policy]) {

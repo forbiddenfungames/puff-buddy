@@ -26,10 +26,11 @@ service cloud.firestore {
         && request.resource.data.erased == true;
     }
     function liveSession(s) {
-      return s.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'deleted'])
+      return s.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'lifecycleRevision', 'deleted'])
         && s.id is string && s.date is string && s.strain is map && s.grams is number
         && s.startedAt is number && (s.endedAt == null || s.endedAt is number)
         && s.lastPuff is int && s.lastPuff >= 0
+        && (!('lifecycleRevision' in s) || (s.lifecycleRevision is int && s.lifecycleRevision >= 0))
         && (!('puffNumbers' in s) || s.puffNumbers is list)
         && s.deleted == false;
     }

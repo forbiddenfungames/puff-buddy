@@ -54,7 +54,7 @@
         <a href="./">Back to the journal</a>
       </header>
       <main>
-        <p class="date">Last updated <time datetime="2026-12-08">8 December 2026</time></p>
+        <p class="date">Last updated <time datetime="2026-12-09">9 December 2026</time></p>
         <h1>Privacy Policy</h1>
         <p class="intro">Forbidden Fun Games provides Puff Buddy, a personal cannabis journal. You can keep entries in your browser or sign in with Google to sync them across devices.</p>
         <nav aria-label="On this page">
@@ -76,13 +76,13 @@
         <section id="google">
           <h2>Google sign-in and the data we access</h2>
           <p>Google sign-in is optional. When you choose it, Google shares your account identifier, email address and basic profile information, which can include your name and profile picture URL, with Firebase Authentication. Puff Buddy receives these details through Firebase. We never receive your Google password or request access to your Gmail messages, contacts, Drive files or Google Photos library.</p>
-          <p>Firebase Authentication verifies your identity and provides a user ID and sign-in tokens. Puff Buddy uses them to open your journal, restrict access to your records and confirm your identity again before account deletion. We show your email in Settings and before a guest upload so you can check the destination. The app does not add your Google name, email or profile picture to your entries or session summaries.</p>
+          <p>Firebase Authentication verifies your identity and provides a user ID and sign-in tokens. Puff Buddy uses them to open your journal, restrict access to your records and confirm your identity again before account deletion. The Account menu shows your name, and the Account button displays your profile picture when available. We show your email in Settings and before a guest upload so you can check the destination. The app does not add your Google name, email or profile picture to your entries or session summaries.</p>
         </section>
 
         <section id="protection">
           <h2>How we store and protect your data</h2>
           <p>Firebase Authentication stores your account details. Cloud Firestore stores synced journal entries separately under your Firebase user ID. Both services encrypt data in transit using HTTPS and at rest on Google’s servers. Firestore rules limit signed-in users to their own records. Authorized project administrators can access cloud records. Journals are not end-to-end encrypted.</p>
-          <p>The app keeps your sign-in session in the browser tab or in memory. Synced entries normally stay in memory on your device. Selecting <strong>Keep an offline copy on this trusted device</strong> lets the browser retain a local database and setup drafts. Interrupted uploads can leave recovery copies in this browser even without that option. Avoid saving offline copies on a shared device.</p>
+          <p>The app keeps your sign-in session in the browser tab or in memory. This browser automatically saves the account records it loads and keeps setup drafts separately for each account. When you start or finish a session offline, your changes stay on this device until you open the app with the same account and a connection. Signing out clears your account setup draft. Cached entries and recovery copies from interrupted uploads can remain on the device. On a shared device, choose <strong>Forget this device</strong> in <strong>Account → Settings → Privacy &amp; storage</strong> to clear local account copies and sign out.</p>
         </section>
 
         <section id="sharing">

@@ -28,5 +28,5 @@ Use the existing project, `puff-tracker-7781e`, and its existing OAuth client so
 ## Check the result
 
 - In a private window, open the live journal and choose **Sign in with Google** with a test account that has never authorized the app. Check the name, logo and privacy link on Google’s consent screen. The account chooser can also display the existing sign-in domain, `puff-tracker-7781e.firebaseapp.com`. [Firebase sign-in domain behavior](https://firebase.google.com/docs/auth/web/google-signin#customizing-the-redirect-domain-for-google-sign-in)
-- In the original browser profile, confirm a known guest session still appears while signed out. Then sign in with a returning test account and confirm its previous history appears and the status reaches **Synced**.
+- In the original browser profile, confirm a known guest session still appears while signed out. Then sign in with a returning test account and confirm its previous history appears and any pending sync message clears.
 - For Google Search results, inspect `https://puff.forbiddenfungames.com/` in Search Console and select **Request indexing**. Google chooses the site name from the homepage and other signals. Recrawling can take days to weeks. [Search Console](https://search.google.com/search-console) · [How Google selects site names](https://developers.google.com/search/docs/appearance/site-names)

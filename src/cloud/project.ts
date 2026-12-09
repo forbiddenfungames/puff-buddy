@@ -9,14 +9,15 @@ export const projectConfig = {
 
 // Never send journal records to the built-in project when a different
 // project's configuration is incomplete.
-export function resolveProject(overrides: Partial<typeof projectConfig>) {
+export function resolveProject(env: Record<string, string | undefined>) {
   const config = {
-    apiKey: overrides.apiKey?.trim() ?? '',
-    authDomain: overrides.authDomain?.trim() ?? '',
-    projectId: overrides.projectId?.trim() ?? '',
-    appId: overrides.appId?.trim() ?? '',
+    apiKey: env.VITE_FIREBASE_API_KEY?.trim() ?? '',
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ?? '',
+    projectId: env.VITE_FIREBASE_PROJECT_ID?.trim() ?? '',
+    appId: env.VITE_FIREBASE_APP_ID?.trim() ?? '',
   }
   const values = Object.values(config)
   if (!values.some(Boolean)) return projectConfig
-  return values.every(Boolean) ? config : null
+  if (!values.every(Boolean)) throw new Error('Incomplete Firebase project configuration. Set all four project variables together.')
+  return config
 }

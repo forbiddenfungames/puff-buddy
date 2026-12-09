@@ -3,10 +3,10 @@
 For changes to the name and logo shown during Google sign-in, follow the
 [branding release guide](branding-release.md).
 
-Use a separate Firebase project for development and staging. A build with
-no overrides uses the public web configuration in `src/cloud/project.ts`.
-To test the guest journal without connecting to Firebase, set
-`VITE_FIREBASE_DISABLED=true` in `.env.local` and restart Vite.
+Every build offers Google sign-in under **Account**. Visitors can use the
+guest journal by staying signed out. The default Firebase web configuration
+is in `src/cloud/project.ts`. Use a separate Firebase project for development
+and staging when testing account data.
 
 ## Configure a project
 
@@ -21,11 +21,12 @@ To test the guest journal without connecting to Firebase, set
 4. Copy `.env.example` to `.env.local` and supply the four values from the same
    Firebase web app. Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`,
    `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID` together. Restart
-   Vite after changing them. Partial overrides disable sync and fail the release check.
+   Vite after changing them. An incomplete set stops the dev server from
+   starting and fails production builds.
 5. For Pages, set the same values under **Settings → Secrets and variables →
    Actions → Variables** and run the workflow again. Vite embeds them at build
-   time. The same applies to the optional App Check key and the device-only
-   switch. Changing a variable alone leaves the published bundle in place.
+   time. The same applies to the optional App Check key. Changing a variable
+   alone leaves the published bundle in place.
 
 All `VITE_` values are public. Keep administrator credentials, service-account
 files and App Check debug tokens out of the bundle, repository and build logs.
@@ -47,8 +48,6 @@ cutover. A Pages deployment does not change Firebase rules.
    synthetic records using the checklist below.
 3. Before changing production, ask existing users to finish syncing, export
    their journals and close older tabs. Schedule a short maintenance window.
-   A device-only Pages build can prevent new sign-ins while you prepare for
-   the change. It cannot stop older tabs that are already open.
 4. Publish the reviewed rules to the intended production project. Confirm the
    active rules and project in Firebase. Check that they match the tested file.
    Record the actual project ID, publication time and normalized SHA-256 in
@@ -73,9 +72,8 @@ with the release record. The hash normalizes line endings and trims surrounding
 whitespace. A mismatch after changing rules is expected until the rules have
 been published, verified and recorded. The script cannot inspect live rules,
 detect a console rollback or publish a release. Never update the record just
-to make CI pass. A device-only build skips this check only when
-`VITE_FIREBASE_DISABLED` is exactly `true`. If a rollout fails, pause sync and verify the frontend and
-rules as a pair before reopening it. Reverting only one can break writes.
+to make CI pass. Every Pages release runs this check. If a rollout fails,
+verify the frontend and rules as a pair before resuming the release.
 
 ## Enable App Check in stages
 
@@ -102,8 +100,9 @@ clients. Continue to require authentication and owner-only rules.
   select **Upload guest history**. On device B, sign in with the same account
   and confirm the sessions, notes and active puff match.
 - Add a mood on A and a note on B. Disconnect A, add another note, reconnect
-  and wait for **Synced**. Test a reload separately with offline caching
-  enabled. In memory-only mode keep the tab open while changes are pending.
+  and confirm the new note appears on the other device. Open a session online
+  in the deployed build, disconnect and reload the same signed-in tab. Verify
+  that the app reopens and the previously loaded session is available.
 - Delete a note, a puff and a finished session. Verify the removed contents
   disappear on both devices and stay gone after reimporting an older backup.
 - Sign out and switch accounts. Confirm the previous account's sessions,
@@ -138,9 +137,17 @@ the original browser data and export an available copy before clearing space.
 Firebase Authentication uses [session persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence).
 On first load, a remembered login from a previous build can move into this
 tab. Use **Forget this device** to remove previous offline data after syncing.
-Firestore uses a memory cache by default. **Keep an offline copy on this
-trusted device** opts into [persistent storage](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
-Signing out clears the account setup draft but can leave a trusted cache
+Google sign-in requires a connection. After the deployed app has cached its
+files, it can reopen offline. Firestore automatically caches loaded account
+records in supported browsers. Signed-in users can start and finish sessions
+offline and add moods and notes to the current puff. The app keeps pending
+session changes on this device under the account that made them. It syncs them
+when the app is open with that account and the connection returns. If two devices
+have different active sessions, the session already active in Firestore stays
+active. The client finishes the offline session at sync time and saves it
+in History. A complete journal backup requires loading
+the full history while online. [Firestore offline storage](https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+Signing out clears the account setup draft but can leave cached records
 and recovery data behind. **Forget this device** attempts to clear that
 account’s local copies and the project’s shared Firestore cache in this
 browser. Wait for writes on all tabs to sync and close other tabs first.
@@ -178,6 +185,4 @@ writes and deletes. Monitor
 [Firestore usage and quotas](https://firebase.google.com/docs/firestore/quotas)
 before increasing traffic. If sync is unavailable, keep the current tab open,
 export a JSON backup and retry when service returns. A cached export may lack
-changes made elsewhere. For a public device-only release, set
-`VITE_FIREBASE_DISABLED=true` in Pages variables and rebuild. This leaves
-existing cloud records in place.
+changes made elsewhere.

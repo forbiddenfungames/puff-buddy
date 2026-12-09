@@ -19,6 +19,7 @@ export class OptimisticQueue {
     private failed: (error: unknown) => void) {}
 
   get pending() { return this.changes.length > 0 }
+  get pendingBarrier() { return this.changes.some(change => !change.independentEvent) }
   get store() {
     return this.changes.reduce((store, change) => change.observed ? store : change.apply(store), this.base)
   }

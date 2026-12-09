@@ -3,22 +3,9 @@ import { createHash } from 'node:crypto'
 import { loadEnv } from 'vite'
 import { resolveProject } from '../src/cloud/project.ts'
 
-// Use the same production environment, exact opt-out and configuration as Vite.
+// Check the same project that Vite embeds in the production build.
 const env = loadEnv('production', process.cwd(), 'VITE_FIREBASE_')
-if (env.VITE_FIREBASE_DISABLED === 'true') {
-  console.log('Device-only build. Firebase sync is disabled.')
-  process.exit(0)
-}
-const project = resolveProject({
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-})
-if (!project) {
-  console.error('Incomplete Firebase project configuration. Set all four project variables together.')
-  process.exit(1)
-}
+const project = resolveProject(env)
 
 // Normalize Windows checkouts and the console editor's trailing newline.
 const rules = (await readFile(new URL('../firestore.rules', import.meta.url), 'utf8')).replace(/\r\n/g, '\n').trim()

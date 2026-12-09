@@ -56,6 +56,7 @@ export function assembleStore(
     if (rows.length !== (retained?.size ?? s.lastPuff)) continue
     const session: Session = {
       id: s.id, date: s.date, strain: s.strain, grams: s.grams, startedAt: s.startedAt,
+      ...(s.lifecycleRevision === undefined ? {} : { lifecycleRevision: s.lifecycleRevision }),
       ...(s.lastPuff > (rows[rows.length - 1]?.n ?? 0) ? { lastPuff: s.lastPuff } : {}),
       ...(s.endedAt === null ? {} : { endedAt: s.endedAt }),
       puffs: rows.map(p => ({

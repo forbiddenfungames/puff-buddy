@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { deleteUser, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth'
-import { auth, firebaseConfigured, syncError, useTabPersistence } from './firebase'
-import { eraseWithReauthentication, trustDevice } from './accountPrivacy'
+import { auth, syncError, useTabPersistence } from './firebase'
+import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
 import { clearSetupDraft } from '../setupDraft'
 
@@ -13,27 +13,24 @@ function google() {
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(firebaseConfigured)
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const changing = useRef(false)
   const previous = useRef<string>()
   useEffect(() => {
-    const client = auth
-    if (!client) return
     let cancelled = false
     let stop: (() => void) | undefined
     const fail = (e: unknown) => {
       if (!cancelled) { setError(syncError(e)); setLoading(false) }
     }
-    void useTabPersistence(client).then(() => {
+    void useTabPersistence(auth).then(() => {
       if (cancelled) return
-      stop = onAuthStateChanged(client, next => {
+      stop = onAuthStateChanged(auth, next => {
         if (changing.current) return
         if (previous.current && previous.current !== next?.uid) {
           // A revoked session can end outside the sign-out button. Drop the
-          // old SDK instance and its cache setting before another login.
-          trustDevice(previous.current, false)
+          // old SDK instance before another login.
           try { clearSetupDraft(previous.current) } catch { /* Storage is unavailable. */ }
           setLoading(true)
           window.location.reload()
@@ -47,13 +44,12 @@ export function useAuth() {
     return () => { cancelled = true; stop?.() }
   }, [])
 
-  const login = async (trusted = false) => {
-    if (!auth || changing.current) return
+  const login = async () => {
+    if (changing.current) return
     changing.current = true
     setBusy(true); setError('')
     try {
-      const result = await signInWithPopup(auth, google())
-      trustDevice(result.user.uid, trusted)
+      await signInWithPopup(auth, google())
     } catch (e) { setError(syncError(e)) }
     finally {
       previous.current = auth.currentUser?.uid
@@ -64,19 +60,18 @@ export function useAuth() {
   }
 
   const leave = async (forget: boolean, erase?: () => Promise<boolean>) => {
-    if (!auth || !user || busy || changing.current || auth.currentUser?.uid !== user.uid) return
+    if (!user || busy || changing.current || auth.currentUser?.uid !== user.uid) return
     changing.current = true
     setBusy(true); setError('')
     try {
       if (erase) {
         await eraseWithReauthentication({
           verify: () => reauthenticateWithPopup(user, google()),
-          sameUser: () => auth?.currentUser?.uid === user.uid,
+          sameUser: () => auth.currentUser?.uid === user.uid,
           erase,
           removeLogin: () => deleteUser(user),
         })
       } else await signOut(auth)
-      trustDevice(user.uid, false)
       const cleanup = await Promise.allSettled([
         import('./database').then(({ closeDatabase }) => closeDatabase(forget)),
         Promise.resolve().then(() => {
@@ -96,7 +91,7 @@ export function useAuth() {
     }
   }
   return {
-    user, loading, busy, error, login, configured: firebaseConfigured,
+    user, loading, busy, error, login,
     logout: () => leave(false),
     forgetDevice: () => leave(true),
     deleteAccount: (erase: () => Promise<boolean>) => leave(true, erase),

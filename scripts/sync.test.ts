@@ -38,7 +38,7 @@ beforeEach(async () => {
 })
 after(async () => { await env?.cleanup() })
 
-function watchScope(t: TestContext, scope: 'active' | { sessionId: string }) {
+function watchScope(t: TestContext, scope: 'active' | { sessionId: string; localActive?: boolean }) {
   const changes = new EventEmitter()
   const updates = on(changes, 'store', { signal: t.signal })
   const stop = b.subscribe(({ pending, cached, store }) => {
@@ -68,6 +68,110 @@ async function startWithNote(id: string) {
   await a.start(session(id))
   await a.addEvent(id, 1, note(id))
 }
+
+test('offline start stages a session and its notes without changing the account active session', async t => {
+  const local = session('offline')
+  const offlineNote = { ...note('offline note'), at: Date.now() + 60_000 }
+  await a.start(session('other-device'))
+  await disableNetwork(dbB)
+  let staged: Promise<void>
+  let noteSaved: Promise<void>
+  try {
+    staged = b.stageOfflineStart(local)
+    noteSaved = b.addEvent(local.id, 1, offlineNote)
+    const snapshot = await new Promise<CloudSnapshot>((resolve, reject) => {
+      const stop = b.subscribe(value => {
+        if (value.store.active?.puffs[0]?.events.length) resolve(value)
+      }, reject, { sessionId: local.id, localActive: true })
+      t.after(stop)
+    })
+    assert.equal(snapshot.store.active?.id, local.id)
+    assert.equal(snapshot.cached, true)
+  } finally { await enableNetwork(dbB) }
+  await Promise.all([staged, noteSaved])
+  assert.equal((await a.read()).active?.id, 'other-device')
+  const nextStore = watchScope(t, { sessionId: local.id, localActive: true })
+  assert.equal((await nextStore()).active?.id, local.id)
+  assert.equal(await b.reconcileOfflineSession(local, 'local'), 'filed')
+  assert.equal(await b.reconcileOfflineSession(local, 'local'), 'finished')
+  const store = await a.read()
+  assert.equal(store.active?.id, 'other-device')
+  assert.equal(store.sessions.length, 1)
+  assert.deepEqual(store.sessions[0].puffs[0].events, [offlineNote])
+  assert.ok(store.sessions[0].endedAt! >= offlineNote.at, 'Include events from a device with a faster clock')
+  assert.equal(store.sessions[0].puffs[0].endedAt, store.sessions[0].endedAt)
+})
+
+test('a later event on a staged offline session survives an earlier queued end time', async () => {
+  const local = session('offline')
+  await b.stageOfflineStart(local)
+  await a.start(session('different'))
+  await b.addEvent(local.id, 1, { ...note('late'), at: 2400 })
+  assert.equal(await b.reconcileOfflineSession({ ...local, endedAt: 2000 }, 'local'), 'changed')
+  const store = await a.read()
+  assert.equal(store.active?.id, 'different')
+  assert.equal(store.sessions[0]?.id, local.id)
+  assert.equal(store.sessions[0].endedAt, 2400)
+  assert.equal(store.sessions[0].puffs[0].endedAt, 2400)
+  assert.equal(store.sessions[0].puffs[0].events[0].id, 'late')
+})
+
+test('offline start or finish can recover a missing staged batch with its original times', async () => {
+  const local = session('offline')
+  assert.equal(await a.reconcileOfflineSession(local, 'local'), 'active')
+  assert.equal(await b.reconcileOfflineSession(local, 'local'), 'active')
+  await b.addEvent(local.id, 1, note('before disconnect'))
+  const finished = { ...local, endedAt: 2200 }
+  assert.equal(await a.reconcileOfflineSession(finished, 'local'), 'finished')
+  assert.equal(await a.reconcileOfflineSession(finished, 'local'), 'finished')
+  await b.start(session('another device'))
+  const second = { ...session('second-offline'), endedAt: 3100 }
+  assert.equal(await a.reconcileOfflineSession(second, 'local'), 'finished')
+  const store = await b.read()
+  assert.equal(store.active?.id, 'another device')
+  assert.deepEqual(store.sessions.map(s => [s.id, s.startedAt, s.endedAt, s.puffs[0].endedAt]),
+    [['offline', 1000, 2200, 2200], ['second-offline', 1000, 3100, 3100]])
+  assert.deepEqual(store.sessions[0].puffs[0].events, [note('before disconnect')])
+})
+
+test('offline finish of a cached session respects remote changes, completion and deletion', async () => {
+  const local = session()
+  const finished = { ...local, endedAt: 2000 }
+  await a.start(local)
+  await b.another(local.id, 1, 1500)
+  assert.equal(await a.reconcileOfflineSession(finished, 'cloud'), 'changed')
+  assert.equal((await b.read()).active?.puffs.length, 2)
+  await b.finish(local.id, 2, 2100)
+  await b.start(session('different'))
+  assert.equal(await a.reconcileOfflineSession(finished, 'cloud'), 'changed')
+  assert.equal((await b.read()).sessions[0].endedAt, 2100)
+  await b.removeSession(local.id)
+  assert.equal(await a.reconcileOfflineSession(finished, 'cloud'), 'deleted')
+  assert.equal(await a.reconcileOfflineSession(finished, 'local'), 'deleted')
+  assert.deepEqual((await b.read()).sessions, [])
+  assert.equal((await b.read()).active?.id, 'different')
+  assert.equal(await a.reconcileOfflineSession({ ...finished, id: 'absent' }, 'cloud'), 'deleted')
+})
+
+test('a stale offline finish cannot close a resumed session or cut off newer events', async () => {
+  const local = session('resumed')
+  const finished = { ...local, endedAt: 2000 }
+  await b.start(local)
+  await b.addEvent(local.id, 1, { ...note('later'), at: 2250 })
+  assert.equal(await a.reconcileOfflineSession(finished, 'cloud'), 'changed')
+  const afterNote = { ...finished, endedAt: 2300 }
+  assert.equal(await a.reconcileOfflineSession(afterNote, 'cloud'), 'finished')
+  await b.resume(local.id)
+  assert.equal(await a.reconcileOfflineSession(afterNote, 'cloud'), 'changed')
+  const resumed = (await b.read()).active!
+  assert.equal(resumed.id, local.id)
+  assert.equal(resumed.lifecycleRevision, 1)
+  assert.equal(await a.reconcileOfflineSession({ ...resumed, endedAt: 2500 }, 'cloud'), 'finished')
+  assert.equal(await a.reconcileOfflineSession({ ...local, endedAt: 2500 }, 'cloud'), 'changed')
+  const backup = exportJSON(await b.read())
+  assert.equal(backup.includes('lifecycleRevision'), false)
+  assert.equal(parseImport(backup).sessions[0].id, local.id)
+})
 
 test('history previews page parent records with stable ties and keep live cursor boundaries contiguous', async t => {
   const ids = Array.from({ length: 49 }, (_, i) => String(49 - i).padStart(2, '0'))
