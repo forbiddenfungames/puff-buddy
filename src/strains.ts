@@ -1,18 +1,29 @@
-import type { Session, SessionStrain, Strain } from './types'
+import type { Session, SessionStrain, Strain, StrainSummary, StrainType } from './types'
 
-let cache: Strain[] | null = null
-let pending: Promise<Strain[]> | null = null
+let catalog: Promise<StrainSummary[]> | undefined
+const detailShards = new Map<string, Promise<Map<string, Strain>>>()
 
 /** Load the bundled Leafly strain list only when the picker needs it. */
-export function loadStrains(): Promise<Strain[]> {
-  if (cache) return Promise.resolve(cache)
-  if (!pending) {
-    pending = import('./data/strains.json').then(m => {
-      cache = m.default as unknown as Strain[]
-      return cache
-    })
+export function loadStrains(): Promise<StrainSummary[]> {
+  return catalog ??= import('./data/strains.json').then(({ default: data }) => {
+    const rows = data.rows as [string, number, number, ...number[]][]
+    return rows.map(([n, type, r, ...effects]) => ({
+      n, t: data.types[type] as StrainType, r, e: effects.map(i => data.effects[i]),
+    }))
+  }).catch(error => { catalog = undefined; throw error })
+}
+
+/** Load only the selected name's shard, including on a restored setup draft. */
+export async function loadStrainDetails(name: string): Promise<Strain | undefined> {
+  const letter = name.normalize('NFKC').toLowerCase().match(/[a-z]/)?.[0] ?? 'other'
+  let shard = detailShards.get(letter)
+  if (!shard) {
+    shard = import(`./data/strain-details/${letter}.json`).then(({ default: rows }) =>
+      new Map((rows as Strain[]).map(row => [strainKey(row.n), row])),
+    ).catch(error => { detailShards.delete(letter); throw error })
+    detailShards.set(letter, shard)
   }
-  return pending
+  return (await shard).get(strainKey(name))
 }
 
 /** Shared identity for strain selection and statistics. */
@@ -31,11 +42,11 @@ export function strainMatchScore(name: string, query: string, words: string[]): 
 }
 
 /** Ranked search: exact > prefix > word prefix > substring > all words present. */
-export function searchStrains(all: Strain[], query: string, limit = 8): Strain[] {
+export function searchStrains(all: StrainSummary[], query: string, limit = 8): StrainSummary[] {
   const q = strainKey(query)
   if (!q) return []
   const words = q.split(' ')
-  const scored: { s: Strain; score: number }[] = []
+  const scored: { s: StrainSummary; score: number }[] = []
   for (const s of all) {
     const score = strainMatchScore(strainKey(s.n), q, words)
     if (score >= 0) scored.push({ s, score })
@@ -44,17 +55,17 @@ export function searchStrains(all: Strain[], query: string, limit = 8): Strain[]
   return scored.slice(0, limit).map(x => x.s)
 }
 
-export function findExact(all: Strain[], name: string): Strain | undefined {
+export function findExact(all: StrainSummary[], name: string): StrainSummary | undefined {
   const q = strainKey(name)
   return all.find(s => strainKey(s.n) === q)
 }
 
-type StrainSuggestion = { strain: SessionStrain; leafly?: Strain }
+type StrainSuggestion = { strain: SessionStrain; leafly?: StrainSummary }
 
-const catalogSuggestion = (s: Strain): StrainSuggestion => ({ strain: { name: s.n, type: s.t }, leafly: s })
+const catalogSuggestion = (s: StrainSummary): StrainSuggestion => ({ strain: { name: s.n, type: s.t }, leafly: s })
 
 /** Sessions are newest first. Show matching custom names before partial catalog matches. */
-export function getStrainSuggestions(all: Strain[], sessions: readonly Pick<Session, 'strain'>[], query: string): {
+export function getStrainSuggestions(all: StrainSummary[], sessions: readonly Pick<Session, 'strain'>[], query: string): {
   matches: StrainSuggestion[]
   showCustom: boolean
 } {

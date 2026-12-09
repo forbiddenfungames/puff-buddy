@@ -150,8 +150,9 @@ Firestore keeps sessions, puffs, events and active state under
 `users/{firebaseUid}`. A removed session retains its ID and deletion flag.
 A removed event keeps its identifiers and deletion flag without the note or
 mood. Removing a puff updates the session's retained numbers and purges the
-puff and its events. When the account opens History or Settings online,
-the complete server snapshot lets the client clean up older deleted content
+puff and its events. When the account searches its full journal, opens
+Statistics, or prepares an export online, the complete server snapshot
+lets the client clean up older deleted content
 and interrupted purges. Retry sync after a failed edit also requests the
 complete journal. Publishing rules alone does not erase historical
 records for inactive accounts.
@@ -167,8 +168,10 @@ is separate.
 On the signed-in New session or Live screen, the app listens to the active
 pointer and, if present, the active session and its puffs and events. A direct
 link to a finished session also loads that entry. Opening the strain picker
-can query sessions with saved custom strains. History (including Statistics)
-and Settings load the full journal for search, totals and exports. After that
+can query sessions with saved custom strains. History reads session summaries
+in pages of 20, with a lookahead to check for another page. Expanding or
+sharing a summary loads its puffs and events. Full-journal searches, Statistics,
+and **Prepare export and view totals** request all records. After that
 first full load the app shares the same subscription across screens until
 the account tracker closes. Imports, cleanup and deletion can add reads,
 writes and deletes. Monitor

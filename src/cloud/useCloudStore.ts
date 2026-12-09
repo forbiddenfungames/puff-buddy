@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImportedData } from '../dataio'
 import type { View } from '../navigation'
+import type { Session } from '../types'
 import { syncError } from './firebase'
 import { databaseForUser } from './database'
 import { emptyStore } from './model'
@@ -9,13 +10,19 @@ import type { DeviceCopy } from './deviceRecovery'
 import { SessionRepository, type CloudSnapshot, type JournalScope } from './repository'
 import { OptimisticQueue } from './optimisticQueue'
 import { optimisticActions } from './optimisticActions'
+import { useHistoryPages } from './useHistoryPages'
 
 export function useCloudStore(userId: string, view: View) {
   const repository = useMemo(() => new SessionRepository(databaseForUser(userId), userId), [userId])
-  const needsHistory = view.name === 'history' || view.name === 'settings'
+  const needsHistory = view.name === 'history' && (view.tab === 'statistics' || !!view.strain)
   const detailId = view.name === 'detail' ? view.id : undefined
   const requested = useMemo<JournalScope>(() => needsHistory ? 'all' : detailId ? { sessionId: detailId } : 'active', [needsHistory, detailId])
   const [scope, setScope] = useState(requested)
+  const requestJournal = useCallback(() => setScope('all'), [])
+  const browse = view.name === 'history' && !needsHistory
+  const [visitedHistory, setVisitedHistory] = useState(false)
+  useEffect(() => { if (browse) setVisitedHistory(true) }, [browse])
+  const historyPage = useHistoryPages(repository, (browse || visitedHistory) && requested !== 'all' && scope !== 'all')
   const [loaded, setLoaded] = useState<JournalScope | null>(null)
   const [snapshot, setSnapshot] = useState<CloudSnapshot>({ store: emptyStore(), pending: false, cached: true })
   const [busy, setBusy] = useState(false)
@@ -64,7 +71,12 @@ export function useCloudStore(userId: string, view: View) {
     setLoadError(''); setLoaded(null)
     const stop = repository.subscribe(next => {
       if (cancelled) return
-      setSnapshot(next); mutations.receive(next.store); setLoaded(scope)
+      setSnapshot(next)
+      if (next.incomplete) {
+        setLoaded(null)
+        return
+      }
+      mutations.receive(next.store); setLoaded(scope)
     }, e => {
       if (cancelled) return
       cancelled = true
@@ -119,10 +131,14 @@ export function useCloudStore(userId: string, view: View) {
 
   const ready = !loadError && loaded !== null && (loaded === 'all' || requested === 'active' || loaded === requested)
   const loadStrainHistory = useCallback(() => repository.customStrains(), [repository])
+  const watchSession = useCallback((id: string, receive: (session: Session | undefined, cached: boolean) => void,
+    fail: (message: string) => void) => repository.subscribe(({ store, cached }) => {
+      receive(store.sessions.find(s => s.id === id), cached)
+    }, e => fail(syncError(e)), { sessionId: id }), [repository])
   return {
     store, actions, ready, busy, error: loadError || error, loadFailed: !!loadError, notice,
-    historyLoaded: loaded === 'all', loadStrainHistory,
-    pending: snapshot.pending || pending, cached: snapshot.cached,
+    historyLoaded: loaded === 'all', historyRequested: scope === 'all', requestJournal, historyPage, watchSession, loadStrainHistory,
+    pending: snapshot.pending || pending, cached: snapshot.cached, incomplete: scope !== 'all' && !!snapshot.incomplete,
     retry: () => {
       // Reconcile edits even if their session was finished or deleted while disconnected.
       if (reconcileOnRetry.current || mutations.pending) setScope('all')

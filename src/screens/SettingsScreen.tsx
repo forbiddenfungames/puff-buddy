@@ -7,7 +7,7 @@ import type { Store } from '../types'
 
 type Status = { text: string; error?: boolean }
 
-export function SettingsScreen({ store, onImport, synced = false, recovery, busy, privacy, saveFailed, dataState }: {
+export function SettingsScreen({ store, onImport, synced = false, recovery, busy, privacy, saveFailed, dataState, onRequestJournal }: {
   store: Store
   onImport: (data: ImportedData) => { added: number; skipped: number; closedActive: boolean } | Promise<{ added: number; skipped: number; closedActive: boolean }>
   synced?: boolean
@@ -16,6 +16,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
   privacy: PrivacyOptions
   saveFailed?: boolean
   dataState?: 'loading' | 'cached'
+  onRequestJournal?: () => void
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status | null>(null)
@@ -79,7 +80,9 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         <h2 className="block-title" id="data-title">
           Your data
         </h2>
-        <fieldset className="tracker-fields" disabled={dataState === 'loading'}>
+        {onRequestJournal ? <div className="data-group">
+          <button type="button" className="btn btn-ghost" onClick={onRequestJournal}>Prepare export and view totals</button>
+        </div> : <fieldset className="tracker-fields" disabled={dataState === 'loading'}>
         <p className="data-copy">
           {dataState === 'loading' ? 'Loading your journal for export…'
             : dataState === 'cached' ? 'Exports include only the records currently available on this device. Reconnect and sync for a complete backup.'
@@ -115,13 +118,15 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
             <button type="button" className="btn btn-ghost" onClick={doExportCSV} disabled={!hasData}>
               Export spreadsheet (CSV)
             </button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
-              Import backup
-            </button>
-            <input ref={fileRef} disabled={busy} type="file" accept="application/json,.json" hidden onChange={doImport} />
           </div>
         </div>
-
+        </fieldset>}
+        <div className="data-group">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+            Import backup
+          </button>
+          <input ref={fileRef} disabled={busy} type="file" accept="application/json,.json" hidden onChange={doImport} />
+        </div>
         {status && (
           <p className={'data-status' + (status.error ? ' is-error' : '')} role="status">
             {status.text}
@@ -130,7 +135,6 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         <p className="data-note">
           Import merges: sessions already here are kept and new ones are added, so importing the same backup twice is safe.
         </p>
-        </fieldset>
         {recovery}
       </section>
       <PrivacySettings options={privacy} busy={privacy.account ? privacy.account.pending : busy} />

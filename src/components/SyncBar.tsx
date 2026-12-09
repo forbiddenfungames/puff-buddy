@@ -15,6 +15,7 @@ export function SyncBar({ auth, cloud, saveError, unsaved = !!saveError, onBacku
     : cloud.busy ? 'Saving session…'
     : cloud.error ? 'Sync needs attention'
     : cloud.pending ? 'Pending sync'
+    : cloud.incomplete ? 'Reconnect to load session details'
     : !cloud.ready ? 'Loading your sessions…'
     : cloud.cached ? 'Offline · showing cached data'
     : 'Synced'

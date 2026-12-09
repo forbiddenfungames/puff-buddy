@@ -19,7 +19,7 @@ test('the journal, timer and privacy page use the same local logo as both favico
   const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const policy = readFileSync(new URL('../public/privacy.html', import.meta.url), 'utf8')
   const setup = renderToStaticMarkup(<SetupScreen sessions={[]} rememberDraft={false} onStart={() => {}} />)
-  const timer = renderToStaticMarkup(<Ember n={1} startedAt={1} now={2} />)
+  const timer = renderToStaticMarkup(<Ember n={1} startedAt={1} />)
 
   for (const html of [home, policy]) {
     assert.match(html, /<title>[^<]*Puff Buddy[^<]*<\/title>/)

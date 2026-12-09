@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useElapsedTime } from '../useElapsedTime'
 import { fmtTimer } from '../time'
 import { AppLogo } from './AppLogo'
 
@@ -9,8 +10,8 @@ const FADE_MS = 15 * 60 * 1000
  * The puff timer. The glow is brightest right after a puff and cools over
  * fifteen minutes, so the warmth itself tells you how fresh the last puff is.
  */
-export function Ember({ n, startedAt, endedAt, now }: { n: number; startedAt: number; endedAt?: number; now: number }) {
-  const elapsed = (endedAt ?? now) - startedAt
+export function Ember({ n, startedAt, endedAt }: { n: number; startedAt: number; endedAt?: number }) {
+  const elapsed = useElapsedTime(startedAt, 1000, endedAt)
   const heat = Math.max(0, Math.min(1, 1 - elapsed / FADE_MS))
   const style = { '--glow': (0.22 + 0.78 * heat).toFixed(3) } as CSSProperties
   return (

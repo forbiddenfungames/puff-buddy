@@ -221,3 +221,14 @@ test('a failed listener can be retried while a saved edit awaits its acknowledge
   assert.match(bar(true), /<button(?![^>]*disabled)[^>]*>Retry sync/)
   assert.match(bar(false), /<button[^>]*disabled[^>]*>Retry sync/)
 })
+
+test('Settings exposes import and privacy before an account requests export data', async () => {
+  const { SettingsScreen } = await import('../src/screens/SettingsScreen')
+  const html = renderToStaticMarkup(<SettingsScreen store={store} busy={false} synced
+    onRequestJournal={() => {}} onImport={() => { throw Error('unavailable') }}
+    privacy={{ account: { email:'test@example.com', trusted:false, pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  assert.match(html, /Prepare export/)
+  assert.doesNotMatch(html, /Your account has|Export backup \(JSON\)/)
+  assert.match(html, /<button(?![^>]*disabled)[^>]*>Import backup/)
+  assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
+})

@@ -4,7 +4,7 @@ import { EventEmitter, on } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { initializeTestEnvironment, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, getDocsFromCache, onSnapshot, setDoc, writeBatch, type Firestore, type QuerySnapshot } from 'firebase/firestore'
-import { SessionRepository } from '../src/cloud/repository'
+import { SessionRepository, type CloudSnapshot, type HistoryPage } from '../src/cloud/repository'
 import { migrateDevice } from '../src/cloud/migration'
 import { recordId } from '../src/cloud/model'
 import type { Session, Store } from '../src/types'
@@ -69,6 +69,72 @@ async function startWithNote(id: string) {
   await a.addEvent(id, 1, note(id))
 }
 
+test('history previews page parent records with stable ties and keep live cursor boundaries contiguous', async t => {
+  const ids = Array.from({ length: 49 }, (_, i) => String(49 - i).padStart(2, '0'))
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    for (const id of [...ids, 'current', 'old-tombstone']) {
+      const { puffs, ...record } = session(id)
+      const startedAt = ids.includes(id) ? Math.floor(Number(id) / 2) : 100
+      batch.set(doc(db, 'users/alice/sessions', recordId(id)), {
+        ...record, startedAt, endedAt: id === 'current' ? null : 1000,
+        lastPuff: 5, ...(id === '49' ? { puffNumbers: [2, 4] } : {}), deleted: id === 'old-tombstone',
+      })
+      batch.set(doc(db, 'users/alice/puffs', recordId(id, 1)), { sessionId: id, n: puffs[0].n })
+      batch.set(doc(db, 'users/alice/events', recordId(id, 1, 'note')), { sessionId: id, puff: 1, event: note(id) })
+    }
+    batch.set(doc(db, 'users/alice/sessions', recordId('sealed')), { id: 'sealed', deleted: true })
+    await batch.commit()
+  })
+
+  const changes = new EventEmitter()
+  const updates = on(changes, 'page', { signal: t.signal })
+  const watch = b.subscribeHistory(page => changes.emit('page', page), e => changes.emit('error', e))
+  t.after(async () => { watch.stop(); await updates.return?.() })
+  const next = async (matches = (_page: HistoryPage) => true): Promise<HistoryPage> => {
+    for (;;) {
+      const { value } = await updates.next()
+      const [page] = value as [HistoryPage]
+      if (!page.cached && !page.loading && matches(page)) return page
+    }
+  }
+  let page = await next()
+  assert.deepEqual(page.sessions.map(s => s.id), ids.slice(0, 20))
+  assert.deepEqual(page.sessions[0], {
+    id: '49', date: '2026-09-12', strain: session().strain, grams: 0.5,
+    startedAt: 24, endedAt: 1000, puffCount: 2,
+  })
+  assert.equal(page.sessions[1].puffCount, 5)
+  assert.equal(page.hasMore, true)
+  assert.ok((await getDocsFromCache(collection(dbB, 'users/alice/sessions'))).size <= 25)
+  for (const group of ['puffs', 'events']) {
+    assert.equal((await getDocsFromCache(collection(dbB, 'users/alice', group))).empty, true, group)
+  }
+  watch.loadMore()
+  watch.loadMore()
+  page = await next(p => p.sessions.length === 40)
+  assert.deepEqual(page.sessions.map(s => s.id), ids.slice(0, 40))
+  assert.equal(page.hasMore, true)
+  await setDoc(doc(dbA, 'users/alice/sessions', recordId('24')), { grams: 0.75 }, { merge: true })
+  page = await next(p => p.sessions.find(s => s.id === '24')?.grams === 0.75)
+  assert.deepEqual(page.sessions.map(s => s.id), ids.slice(0, 40))
+
+  await a.start({ ...session('newest'), startedAt: 2000 })
+  await a.finish('newest', 1, 3000)
+  page = await next(p => p.sessions[0]?.id === 'newest')
+  assert.deepEqual(page.sessions.map(s => s.id), ['newest', ...ids.slice(0, 39)])
+  await a.removeSession('40')
+  page = await next(p => !p.sessions.some(s => s.id === '40'))
+  assert.deepEqual(page.sessions.map(s => s.id), ['newest', ...ids.filter(id => id !== '40').slice(0, 39)])
+  await a.resume('newest')
+  page = await next(p => !p.sessions.some(s => s.id === 'newest'))
+  assert.deepEqual(page.sessions.map(s => s.id), ids.filter(id => id !== '40').slice(0, 40))
+  watch.loadMore()
+  page = await next(p => !p.hasMore)
+  assert.deepEqual(page.sessions.map(s => s.id), ids.filter(id => id !== '40'))
+})
+
 test('active scope leaves archived journal documents unread on an idle open', async t => {
   await startWithNote('archived')
   await a.finish('archived', 1, 2000)
@@ -105,6 +171,34 @@ test('detail scope reads only the selected journal and current active session', 
   assert.deepEqual(store.sessions.map(s => s.id), [selected])
   assert.equal(store.sessions[0].puffs[0].events[0].id, selected)
   assert.equal(store.active?.puffs[0].events[0].id, 'live')
+})
+
+test('a parent-only offline preview reports incomplete detail until its children sync', { timeout: 8000 }, async t => {
+  const id = 'cached-preview'
+  await startWithNote(id)
+  await a.finish(id, 1, 2000)
+  await new Promise<void>((resolve, reject) => {
+    const history = b.subscribeHistory(page => {
+      if (!page.cached && page.sessions.some(s => s.id === id)) resolve()
+    }, reject)
+    t.after(history.stop)
+  })
+  await disableNetwork(dbB)
+  const changes = new EventEmitter()
+  const updates = on(changes, 'data', { signal: t.signal })
+  const stop = b.subscribe(snapshot => changes.emit('data', snapshot), e => changes.emit('error', e), { sessionId: id })
+  t.after(async () => { stop(); await updates.return?.() })
+  const next = async (): Promise<CloudSnapshot> => (await updates.next()).value[0]
+  const offline = await next()
+  assert.equal(offline.incomplete, true)
+  assert.equal(offline.cached, true)
+  assert.deepEqual(offline.store.sessions, [])
+  await enableNetwork(dbB)
+  let online = await next()
+  while (online.cached) online = await next()
+  assert.equal(online.incomplete, undefined)
+  assert.equal(online.store.sessions[0].id, id)
+  assert.equal(online.store.sessions[0].puffs[0].events[0].id, id)
 })
 
 test('custom strain lookup reads only custom session documents and returns finished entries newest first', async t => {

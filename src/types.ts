@@ -1,7 +1,7 @@
 export type StrainType = 'indica' | 'sativa' | 'hybrid' | 'unknown'
 
-/** One row of the bundled Leafly strain list (kept terse to keep the bundle small). */
-export interface Strain {
+/** Fields shown in the Leafly search results. */
+export interface StrainSummary {
   /** Name, e.g. "Blue Dream" */
   n: string
   /** Type */
@@ -10,6 +10,9 @@ export interface Strain {
   r: number
   /** Effects, e.g. ["Relaxed", "Happy"] */
   e: string[]
+}
+
+export interface Strain extends StrainSummary {
   /** Flavors, e.g. ["Blueberry", "Sweet"] */
   f: string[]
   /** One-sentence blurb */
@@ -49,6 +52,11 @@ export interface Session {
   /** Highest allocated puff number, retained when the last puff is discarded. */
   lastPuff?: number
   puffs: Puff[]
+}
+
+export interface SessionSummary extends Pick<Session, 'id' | 'date' | 'strain' | 'grams' | 'startedAt'> {
+  endedAt: number
+  puffCount: number
 }
 
 export interface Store {

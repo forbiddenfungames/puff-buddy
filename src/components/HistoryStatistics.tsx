@@ -26,11 +26,12 @@ function toneClass(key: StrainSort['key']) {
   return key === 'positive' || key === 'negative' ? `effect-${key}` : undefined
 }
 
-export function HistoryStatistics({ sessions, sort, onSort, onSelectStrain }: {
+export function HistoryStatistics({ sessions, sort, onSort, onSelectStrain, cached = false }: {
   sessions: Session[]
   sort: StrainSort
   onSort: (key: StrainSort['key']) => void
   onSelectStrain: (name: string) => void
+  cached?: boolean
 }) {
   const { total, strains } = useMemo(() => historyStats(sessions), [sessions])
   const rows = useMemo(() => sortStrains(strains, sort), [strains, sort])
@@ -39,7 +40,7 @@ export function HistoryStatistics({ sessions, sort, onSort, onSelectStrain }: {
       <div className="empty">
         <AppLogo size={124} />
         <h2 className="empty-title">No statistics yet</h2>
-        <p>Finish your first session to see your totals and a breakdown by strain.</p>
+        <p>{cached ? 'Reconnect to load all finished sessions.' : 'Finish your first session to see your totals and a breakdown by strain.'}</p>
       </div>
     )
   }
@@ -48,8 +49,8 @@ export function HistoryStatistics({ sessions, sort, onSort, onSelectStrain }: {
     <>
       <section className="history-totals">
         <header>
-          <h2 className="block-title">All-time totals</h2>
-          <span>Finished sessions only</span>
+          <h2 className="block-title">{cached ? 'Cached totals' : 'All-time totals'}</h2>
+          <span>{cached ? 'Finished sessions available on this device' : 'Finished sessions only'}</span>
         </header>
         <dl>
           {metrics.map(({ key, label }) => (

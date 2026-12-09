@@ -35,6 +35,25 @@ function history(sessions = [session], active: Session | null = null, query = ''
     onOpenActive={() => {}} onEdit={() => {}} />)
 }
 
+test('History renders twenty finished cards at a time and searches beyond the first page', () => {
+  const sessions = Array.from({ length: 25 }, (_, i) => ({ ...session, id: String(i),
+    strain: { ...session.strain, name: i === 24 ? 'Oldest match' : 'Blue Dream' } }))
+  const first = history(sessions)
+  assert.equal(first.match(/<article\b/g)?.length, 20)
+  assert.match(first, /Show more sessions/)
+  assert.doesNotMatch(first, /Oldest match/)
+  assert.match(history(sessions, null, 'Oldest'), /<mark>Oldest<\/mark> match/)
+})
+
+test('offline Statistics shows available records and identifies the scope of its totals', () => {
+  const html = renderToStaticMarkup(<HistoryScreen store={{ version: 1, sessions: [session], active: null }}
+    cached journalLoaded tab="statistics" onTabChange={() => {}} onStrainChange={() => {}}
+    search={{ query: '', filters: [], emotions: [] }} onSearchChange={() => {}} onOpenActive={() => {}} onEdit={() => {}} />)
+  assert.match(html, /Cached totals/)
+  assert.match(html, /Blue Dream/)
+  assert.doesNotMatch(html, /All-time totals/)
+})
+
 test('History opens on Sessions and offers a separate Statistics tab', () => {
   const html = history()
   assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>(?:(?!<\/button>).)*Sessions<\/button>/)

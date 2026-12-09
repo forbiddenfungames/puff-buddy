@@ -33,10 +33,11 @@ notes, moods and any active session. Choose **Keep on this device** to leave
 it available when signed out. Only upload your own records.
 
 **Signed-in history** syncs through Firebase Authentication and Cloud Firestore.
-Opening New session or Live syncs just the current session. A link to a
-finished session also loads that entry. Open History for the full journal and
-statistics, or Settings for a complete export. The History tab shows its
-session count once the full journal has loaded.
+Opening New session or Live syncs just the current session. History shows
+the latest 20 finished sessions. Choose **Show more sessions** for older
+entries or **Show timeline and notes** to load one signed-in entry in detail.
+Search and Statistics use the entire journal. In Settings, **Prepare export
+and view totals** loads the journal for a backup or readable copy.
 A Google sign-in lasts for the browser tab session. The default Firestore
 cache lives in memory. Selecting **Keep an offline copy on this trusted device**
 before sign-in enables persistent caching. Regular sign-out clears your
@@ -235,7 +236,8 @@ split session statistics. Ratings are rounded to one decimal. The CSV
 keeps the top effect, then the highest positive scores up to five effects
 and three flavors, and a short description when available.
 
-After updating the CSV, regenerate `src/data/strains.json` and the Leafly
+After updating the CSV, regenerate the search index in `src/data/strains.json`,
+the selected-strain records in `src/data/strain-details/` and the Leafly
 link exceptions in `src/data/leafly-slugs.json` locally with
 
 ```bash

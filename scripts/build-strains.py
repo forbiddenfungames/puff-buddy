@@ -3,6 +3,8 @@
 import csv
 import json
 import re
+import string
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +48,20 @@ def main() -> None:
 
     strains.sort(key=lambda s: s["n"].lower())
     OUT.mkdir(parents=True, exist_ok=True)
-    write_json("strains.json", strains)
+    effects = sorted({effect for strain in strains for effect in strain["e"]})
+    types = ["hybrid", "indica", "sativa"]
+    rows = [[s["n"], types.index(s["t"]), s["r"], *(effects.index(e) for e in s["e"])] for s in strains]
+    write_json("strains.json", {"types": types, "effects": effects, "rows": rows})
+
+    # A saved name can open its card without downloading the search index.
+    # The first ASCII letter also groups punctuation variants of the same name.
+    shards = {letter: [] for letter in [*string.ascii_lowercase, "other"]}
+    for strain in strains:
+        letter = re.search("[a-z]", unicodedata.normalize("NFKC", strain["n"]).lower())
+        shards[letter[0] if letter else "other"].append(strain)
+    (OUT / "strain-details").mkdir(exist_ok=True)
+    for letter, shard in shards.items():
+        write_json(f"strain-details/{letter}.json", shard)
     write_json("leafly-slugs.json", overrides)
     print(f"Wrote {len(strains)} strains and {len(overrides)} Leafly slug overrides")
 

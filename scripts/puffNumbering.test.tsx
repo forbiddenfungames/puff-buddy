@@ -15,7 +15,7 @@ const initial = (): Session => ({
 })
 function checkNumbers(session: Session) {
   const html = renderToStaticMarkup(createElement(PuffCarousel, {
-    puffs: session.puffs, selectedN: session.puffs.at(-1)!.n, now: 6000, onSelect: () => {},
+    puffs: session.puffs, selectedN: session.puffs.at(-1)!.n, onSelect: () => {},
   }))
   assert.deepEqual([...html.matchAll(/aria-label="Puff (\d+),/g)].map(m => Number(m[1])), session.puffs.map((_, i) => i + 1))
   assert.ok(html.includes(`Puff ${session.puffs.length} of ${session.puffs.length}`))

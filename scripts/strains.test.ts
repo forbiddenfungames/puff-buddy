@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getStrainSuggestions, loadStrains } from '../src/strains'
+import { getStrainSuggestions, loadStrainDetails, loadStrains } from '../src/strains'
 import type { Session, SessionStrain, Strain } from '../src/types'
 
 const leafly = (name: string, rating = 4): Strain => ({
@@ -17,13 +17,25 @@ test('the refreshed catalog has unique names and usable strain data', async () =
   for (const s of all) {
     assert.ok(s.n.trim() && ['hybrid', 'indica', 'sativa'].includes(s.t), s.n)
     assert.ok(Number.isFinite(s.r) && s.r >= 0 && s.r <= 5, s.n)
-    assert.ok(s.e.length <= 5 && s.f.length <= 3 && s.d.length <= 200, s.n)
+    assert.ok(s.e.length <= 5, s.n)
+    assert.ok(!('d' in s) && !('f' in s), 'searching should not load descriptions or flavors')
+    const full = await loadStrainDetails(s.n)
+    assert.deepEqual(full && [full.n, full.t, full.r, full.e], [s.n, s.t, s.r, s.e])
+    assert.ok(full && full.f.length <= 3 && full.d.length <= 200, s.n)
   }
   for (const name of ['Blue Dream', 'Northern Lights #5', 'Super Boof', 'Permanent Marker']) {
     const { matches, showCustom } = getStrainSuggestions(all, [], name)
     assert.equal(matches[0]?.leafly?.n, name)
     assert.equal(showCustom, false)
   }
+})
+
+test('a saved selection can load its details by name and reuse them across changes', async () => {
+  const dream = await loadStrainDetails('Blue Dream')
+  assert.deepEqual(dream?.f, ['Berry', 'Blueberry', 'Sweet'])
+  assert.match(dream?.d ?? '', /crossing Blueberry with Haze/)
+  assert.equal(await loadStrainDetails('  BLUE-DREAM  '), dream)
+  assert.equal(await loadStrainDetails('No matching catalog strain'), undefined)
 })
 
 test('shows matching saved custom strains in the first page of a broad search', () => {

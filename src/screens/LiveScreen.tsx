@@ -6,11 +6,17 @@ import { LeaflyLink } from '../components/LeaflyLink'
 import { Feed } from '../components/Feed'
 import { MoodGrid } from '../components/MoodGrid'
 import { Tally } from '../components/Tally'
-import { fmtClock, fmtDate, fmtTimer, fmtWords } from '../time'
-import { endTimeError, firstPuffAt, isLongSession, latestActivityAt, localDateTime } from '../sessionTiming'
+import { fmtClock, fmtDate, fmtTimer } from '../time'
+import { FinishSessionDialog } from '../components/FinishSessionDialog'
+import { useElapsedTime } from '../useElapsedTime'
 import type { Session } from '../types'
 import type { LiveDialog } from '../navigation'
 import { MAX_NOTE_LENGTH } from '../dataio'
+
+function ElapsedTimer({ startedAt }: { startedAt: number }) {
+  const elapsed = useElapsedTime(startedAt)
+  return <span className="mono">{fmtTimer(elapsed)}</span>
+}
 
 export function LiveScreen({
   session,
@@ -35,7 +41,6 @@ export function LiveScreen({
   onDone: (endedAt?: number) => boolean | Promise<boolean>
   onDiscardPuff: (n: number) => boolean | Promise<boolean>
 }) {
-  const [now, setNow] = useState(() => Date.now())
   const [note, setNote] = useState('')
   // null follows the active puff, including when another device starts a new one.
   const [selectedN, setSelectedN] = useState<number | null>(null)
@@ -44,62 +49,6 @@ export function LiveScreen({
   const [discardError, setDiscardError] = useState('')
   const discardDialog = useRef<HTMLDialogElement>(null)
   const confirmDone = dialog?.name === 'finish' && dialog.id === session.id
-  const [finishing, setFinishing] = useState(false)
-  const [finishError, setFinishError] = useState('')
-  const [adjustEnd, setAdjustEnd] = useState(false)
-  const [endTime, setEndTime] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const doneDialog = useRef<HTMLDialogElement>(null)
-  const endTimeInput = useRef<HTMLInputElement>(null)
-  const longSession = isLongSession(session, now)
-  const earliestEnd = latestActivityAt(session)
-
-  useEffect(() => {
-    if (!confirmDone) return
-    setNow(Date.now())
-    setFinishError('')
-    setAdjustEnd(false)
-    // Display minutes; confirmation preserves activity within the selected minute.
-    const [date, time] = localDateTime(earliestEnd).split('T')
-    setEndDate(date)
-    setEndTime(time.slice(0, 5))
-  }, [confirmDone, earliestEnd])
-
-  useEffect(() => {
-    if (confirmDone) doneDialog.current?.showModal()
-    else doneDialog.current?.close()
-  }, [confirmDone])
-
-  useEffect(() => {
-    if (adjustEnd) endTimeInput.current?.focus()
-  }, [adjustEnd])
-
-  const finish = async () => {
-    if (finishing) return
-    const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)
-    const selectedEnd = adjustEnd ? (endDate && validTime ? new Date(`${endDate}T${endTime}`).getTime() : NaN) : undefined
-    const endedAt = selectedEnd !== undefined && Math.floor(selectedEnd / 60_000) === Math.floor(earliestEnd / 60_000)
-      ? Math.max(selectedEnd, earliestEnd) : selectedEnd
-    const validation = endedAt === undefined ? '' : endTimeError(endedAt, earliestEnd, Date.now())
-    if (validation) {
-      setFinishError(validation)
-      endTimeInput.current?.focus()
-      return
-    }
-    setFinishing(true)
-    setFinishError('')
-    try {
-      if (!await onDone(endedAt)) setFinishError('The session could not be ended. Check your connection and try again.')
-    } catch (err) {
-      setFinishError(err instanceof Error ? err.message : 'The session could not be ended. Please try again.')
-    } finally { setFinishing(false) }
-  }
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [])
-
   useEffect(() => {
     if (confirmDiscard !== null) discardDialog.current?.showModal()
     else discardDialog.current?.close()
@@ -159,7 +108,7 @@ export function LiveScreen({
           <span>started <time className="mono" dateTime={new Date(session.startedAt).toISOString()}>{fmtClock(session.startedAt)}</time></span>
           <span className="sep">·</span>
           <span>
-            session <span className="mono">{fmtTimer(now - session.startedAt)}</span>
+            session <ElapsedTimer startedAt={session.startedAt} />
           </span>
         </div>
         <div className="live-tally">
@@ -171,7 +120,6 @@ export function LiveScreen({
       <PuffCarousel
         puffs={session.puffs}
         selectedN={selected.n}
-        now={now}
         onSelect={n => setSelectedN(n === puff.n ? null : n)}
       />
 
@@ -257,42 +205,7 @@ export function LiveScreen({
         </div>
         {discardError && <p className="sync-error" role="alert">{discardError}</p>}
       </dialog>
-      <dialog ref={doneDialog} className="confirm-dialog" aria-labelledby="finish-title" aria-describedby="finish-copy"
-        onCancel={e => { e.preventDefault(); if (!finishing) onCloseDialog() }}>
-        <h2 id="finish-title">End this session?</h2>
-        <p id="finish-copy">{longSession
-          ? `It’s been ${fmtWords(now - firstPuffAt(session))} since your first puff. Finished earlier? You can change the end time.`
-          : 'Your puffs, moods and notes will be saved in History. You can resume the session later.'}</p>
-        {longSession && <fieldset className="finish-time-options" disabled={finishing}>
-          <legend>When did you finish?</legend>
-          <label className="finish-time-choice">
-            <input type="radio" name="finish-time" checked={!adjustEnd} onChange={() => { setAdjustEnd(false); setFinishError('') }} />
-            Just now
-          </label>
-          <label className="finish-time-choice">
-            <input type="radio" name="finish-time" checked={adjustEnd} onChange={() => { setAdjustEnd(true); setFinishError('') }} />
-            Earlier — adjust end time
-          </label>
-          {adjustEnd && <div className="finish-time-field">
-            <label className="field-label" htmlFor="session-end-date">End date</label>
-            <input id="session-end-date" className="input input-mono" type="date"
-              value={endDate}
-              onChange={e => { setEndDate(e.target.value); setFinishError('') }}
-              aria-describedby="finish-time-help" aria-invalid={!!finishError} />
-            <label className="field-label" htmlFor="session-end-time">End time (24-hour)</label>
-            <input ref={endTimeInput} id="session-end-time" className="input input-mono" type="text" placeholder="HH:mm" maxLength={5}
-              value={endTime}
-              onChange={e => { setEndTime(e.target.value); setFinishError('') }}
-              aria-describedby="finish-time-help" aria-invalid={!!finishError} />
-            <p id="finish-time-help">Your local time. Starts at your last recorded activity; choose the time you actually finished.</p>
-          </div>}
-        </fieldset>}
-        <div className="data-actions">
-          <button type="button" className="btn btn-ghost" autoFocus disabled={finishing} onClick={onCloseDialog}>Keep going</button>
-          <button type="button" className="btn btn-primary" disabled={finishing} onClick={() => void finish()}>{finishing ? 'Saving…' : 'End session'}</button>
-        </div>
-        {finishError && <p className="sync-error" role="alert">{finishError}</p>}
-      </dialog>
+      {confirmDone && <FinishSessionDialog session={session} onDone={onDone} onCloseDialog={onCloseDialog} />}
     </div>
   )
 }

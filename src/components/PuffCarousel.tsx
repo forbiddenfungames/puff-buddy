@@ -3,10 +3,9 @@ import type { Puff } from '../types'
 import { Ember } from './Ember'
 
 /** Native touch scrolling and snapping, with a mouse drag equivalent. */
-export function PuffCarousel({ puffs, selectedN, now, onSelect }: {
+export function PuffCarousel({ puffs, selectedN, onSelect }: {
   puffs: Puff[]
   selectedN: number
-  now: number
   onSelect: (n: number) => void
 }) {
   const track = useRef<HTMLDivElement>(null)
@@ -197,7 +196,7 @@ export function PuffCarousel({ puffs, selectedN, now, onSelect }: {
               onClick={() => select(p.n)}
             >
               <span className="puff-orb-art" aria-hidden="true">
-                <Ember n={index + 1} startedAt={p.startedAt} endedAt={p.endedAt} now={now} />
+                <Ember n={index + 1} startedAt={p.startedAt} endedAt={p.endedAt ?? puffs[index + 1]?.startedAt} />
               </span>
               <span className="puff-orb-status">{p.n === active.n ? <><span className="live-dot" /> Active</> : 'Completed'}</span>
             </button>

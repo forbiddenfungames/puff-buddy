@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { findExact, getStrainSuggestions, loadStrains } from '../strains'
+import { findExact, getStrainSuggestions, loadStrainDetails, loadStrains, strainKey } from '../strains'
 import { compareMoods, moodToneClass } from '../moods'
-import { TYPE_LABEL, type Session, type SessionStrain, type Strain } from '../types'
+import { TYPE_LABEL, type Session, type SessionStrain, type Strain, type StrainSummary } from '../types'
 import { LeaflyLink } from './LeaflyLink'
 import { MAX_STRAIN_LENGTH } from '../dataio'
 
@@ -20,7 +20,10 @@ export function StrainPicker({
   query: string
   onQueryChange: (query: string) => void
 }) {
-  const [all, setAll] = useState<Strain[] | null>(null)
+  const [all, setAll] = useState<StrainSummary[] | null>(null)
+  const [catalogFailed, setCatalogFailed] = useState(false)
+  const [details, setDetails] = useState<Strain>()
+  const selectedName = value && !value.custom ? value.name : undefined
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [visibleCount, setVisibleCount] = useState(8)
@@ -31,14 +34,31 @@ export function StrainPicker({
   const listRef = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
+    if (!open || all) return
     let alive = true
-    loadStrains().then(list => {
-      if (alive) setAll(list)
-    })
+    const load = () => {
+      setCatalogFailed(false)
+      loadStrains().then(list => { if (alive) setAll(list) }, () => { if (alive) setCatalogFailed(true) })
+    }
+    load()
+    window.addEventListener('online', load)
     return () => {
       alive = false
+      window.removeEventListener('online', load)
     }
-  }, [])
+  }, [open, all])
+
+  useEffect(() => {
+    if (!selectedName) return
+    let alive = true
+    const load = () => loadStrainDetails(selectedName).then(
+      row => { if (alive) setDetails(row) },
+      () => { /* The saved name and type still work offline. */ },
+    )
+    void load()
+    window.addEventListener('online', load)
+    return () => { alive = false; window.removeEventListener('online', load) }
+  }, [selectedName])
 
   useEffect(() => {
     if (!loadStrainHistory) return
@@ -108,8 +128,10 @@ export function StrainPicker({
     }
   }
 
+  const full = selectedName && details && strainKey(details.n) === strainKey(selectedName) ? details : undefined
+  const summary = useMemo(() => full ?? (all && selectedName ? findExact(all, selectedName) : undefined), [all, selectedName, full])
+
   if (value) {
-    const full = all && !value.custom ? findExact(all, value.name) : undefined
     return (
       <div className="strain-card">
         <div className="strain-card-head">
@@ -120,7 +142,7 @@ export function StrainPicker({
             </div>
             <div className="strain-sub">
               <span className={`type-chip type-${value.type}`}>{TYPE_LABEL[value.type]}</span>
-              {full && full.r > 0 && <span className="strain-rating">{full.r.toFixed(1)}★ on Leafly</span>}
+              {summary && summary.r > 0 && <span className="strain-rating">{summary.r.toFixed(1)}★ on Leafly</span>}
               {value.custom && <span className="strain-rating">manually added</span>}
             </div>
           </div>
@@ -135,9 +157,9 @@ export function StrainPicker({
             Change
           </button>
         </div>
-        {full && full.e.length > 0 && (
+        {summary && summary.e.length > 0 && (
           <div className="chips">
-            {[...full.e].sort((a, b) => compareMoods({ label: a }, { label: b })).map(e => (
+            {[...summary.e].sort((a, b) => compareMoods({ label: a }, { label: b })).map(e => (
               <span key={e} className={`chip effect-tag ${moodToneClass(e)}`}>
                 {e}
               </span>
@@ -159,7 +181,7 @@ export function StrainPicker({
         className="input"
         type="text"
         maxLength={MAX_STRAIN_LENGTH}
-        placeholder={all ? `Search ${all.length.toLocaleString()} Leafly strains` : 'Loading strains…'}
+        placeholder={all ? `Search ${all.length.toLocaleString()} Leafly strains` : 'Search Leafly strains'}
         value={q}
         onChange={e => {
           onQueryChange(e.target.value)
@@ -237,7 +259,7 @@ export function StrainPicker({
               <span className="picker-meta">not in list</span>
             </li>
           )}
-          {total === 0 && <li className="picker-empty">{all ? 'Keep typing…' : 'Loading strains…'}</li>}
+          {total === 0 && <li className="picker-empty">{all ? 'Keep typing…' : catalogFailed ? 'Catalog unavailable. Type a custom strain.' : 'Loading strains…'}</li>}
         </ul>
       )}
     </div>

@@ -10,9 +10,12 @@ export default function AccountTracker({ auth }: { auth: AuthState }) {
   const userId = auth.user!.uid
   const navigation = useNavigation()
   const cloud = useCloudStore(userId, navigation.view)
-  const dataState = !cloud.ready && !cloud.loadFailed ? 'loading' : cloud.loadFailed || cloud.cached ? 'cached' : undefined
+  const loading = !cloud.ready || (cloud.historyRequested && !cloud.historyLoaded)
+  const dataState = cloud.loadFailed || cloud.incomplete ? 'cached' : loading ? 'loading' : cloud.cached ? 'cached' : undefined
   return <Tracker store={cloud.store} actions={cloud.actions} userId={userId} navigation={navigation}
     historyLoaded={cloud.historyLoaded} dataState={dataState}
+    requestJournal={cloud.requestJournal} historyRequested={cloud.historyRequested}
+    historyPage={cloud.historyPage} watchSession={cloud.watchSession}
     loadStrainHistory={cloud.historyLoaded ? undefined : cloud.loadStrainHistory}
     saveState={cloud.error ? 'failed' : cloud.pending ? 'pending' : undefined}
     recovery={<DeviceRecovery userId={userId} email={auth.user!.email} cloud={cloud} />}
