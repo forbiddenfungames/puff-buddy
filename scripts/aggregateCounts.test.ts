@@ -19,17 +19,107 @@ function fixture(existingChoice?: string) {
       setItem: (key: string, value: string) => { values.set(key, value) },
       removeItem: (key: string) => { values.delete(key) },
     },
-    document: {
+    performance: {
+      getEntriesByType: () => [{ type: 'navigate' }],
+      navigation: { type: 0 },
+    },
+    document: Object.assign(new EventTarget(), {
+      visibilityState: 'visible', prerendering: false, wasDiscarded: false,
       cookie: '', createElement: () => ({}),
       head: { appendChild: (element: HTMLScriptElement) => scripts.push(element) },
-    },
+    }),
     fetch: async (url: string, options: RequestInit) => { calls.push({ url, options }); return new Response(null, { status: 204 }) },
   })
   const target = browser as unknown as Window
+  Object.defineProperty(browser, 'top', { configurable: true, value: browser })
   const counts = createAggregateCounts(endpoint, target)
   const analytics = createUsageAnalytics('G-TEST123456', target, counts)
   return { values, browser, target, calls, scripts, counts, analytics }
 }
+
+test('a fresh visible top-level launch contributes one aggregate open, independently of GA and route changes', () => {
+  const f = fixture()
+  f.counts.trackAppOpen()
+  f.counts.trackAppOpen()
+  f.analytics.trackScreen('history')
+  f.browser.dispatchEvent(new Event('focus'))
+  f.browser.dispatchEvent(new Event('pageshow'))
+  f.browser.document.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(f.calls.map(x => x.options.body), ['app_opened'])
+  assert.equal(f.scripts.length, 0)
+  f.analytics.setUsageConsent('allowed')
+  f.scripts[0].onload?.call(f.scripts[0], new Event('load'))
+  const layer = (f.target as unknown as { puffUsageLayer: IArguments[] }).puffUsageLayer
+  assert.equal(layer.some(x => x[0] === 'event' && x[1] === 'app_opened'), false)
+  assert.equal(f.calls.length, 1)
+})
+
+test('reloads, back-forward navigations, discarded tab restores and embedded documents skip the launch counter', () => {
+  for (const type of ['reload', 'back_forward']) {
+    const f = fixture()
+    f.browser.performance.getEntriesByType = () => [{ type }]
+    f.counts.trackAppOpen()
+    assert.deepEqual(f.calls, [])
+  }
+  for (const type of [1, 2]) {
+    const f = fixture()
+    f.browser.performance.getEntriesByType = () => []
+    f.browser.performance.navigation.type = type
+    f.counts.trackAppOpen()
+    assert.deepEqual(f.calls, [])
+  }
+  const embedded = fixture()
+  Object.defineProperty(embedded.browser, 'top', { value: {} })
+  embedded.counts.trackAppOpen()
+  assert.deepEqual(embedded.calls, [])
+  const discarded = fixture()
+  discarded.browser.document.wasDiscarded = true
+  discarded.counts.trackAppOpen()
+  assert.deepEqual(discarded.calls, [])
+})
+
+test('counts wait for the first visible activation and abandon documents hidden until they leave', () => {
+  const f = fixture()
+  const doc = f.browser.document
+  doc.visibilityState = 'hidden'
+  doc.prerendering = true
+  f.counts.trackAppOpen()
+  assert.deepEqual(f.calls, [])
+  doc.prerendering = false
+  doc.dispatchEvent(new Event('prerenderingchange'))
+  assert.deepEqual(f.calls, [])
+  doc.visibilityState = 'visible'
+  doc.dispatchEvent(new Event('visibilitychange'))
+  doc.dispatchEvent(new Event('prerenderingchange'))
+  assert.deepEqual(f.calls.map(x => x.options.body), ['app_opened'])
+
+  const abandoned = fixture()
+  abandoned.browser.document.visibilityState = 'hidden'
+  abandoned.counts.trackAppOpen()
+  abandoned.browser.dispatchEvent(new Event('pagehide'))
+  abandoned.browser.dispatchEvent(new Event('pageshow'))
+  abandoned.browser.document.visibilityState = 'visible'
+  abandoned.browser.document.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(abandoned.calls, [])
+})
+
+test('opting in later never replays a launch and pending launches check the current preference', () => {
+  const declined = fixture('declined')
+  declined.counts.trackAppOpen()
+  declined.counts.setAggregateEnabled(true)
+  declined.counts.trackAppOpen()
+  assert.deepEqual(declined.calls, [])
+
+  const f = fixture()
+  f.browser.document.visibilityState = 'hidden'
+  f.counts.trackAppOpen()
+  f.browser.navigator.globalPrivacyControl = true
+  f.browser.document.visibilityState = 'visible'
+  f.browser.document.dispatchEvent(new Event('visibilitychange'))
+  f.browser.navigator.globalPrivacyControl = false
+  f.counts.trackAppOpen()
+  assert.deepEqual(f.calls, [])
+})
 
 test('one action contributes once to the total whether GA4 is off or on; renders and granting consent never replay counters', () => {
   const f = fixture()

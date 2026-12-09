@@ -1,10 +1,15 @@
 const website = 'https://puff.forbiddenfungames.com'
 const endpoint = 'https://counts.forbiddenfungames.com/count'
-const events = new Set(['journal_started', 'journal_finished', 'journal_resumed', 'history_searched', 'statistics_opened'])
+const events = new Set(['app_opened', 'journal_started', 'journal_finished', 'journal_resumed', 'history_searched', 'statistics_opened'])
 const maxBytes = 32
 const increment = `
   INSERT INTO daily_counts(day, event, total) VALUES (date('now'), ?, 1)
   ON CONFLICT(day, event) DO UPDATE SET total = total + 1
+  WHERE total < 2147483647
+`
+const incrementAppOpen = `
+  INSERT INTO daily_app_opens(day, total) VALUES (date('now'), 1)
+  ON CONFLICT(day) DO UPDATE SET total = total + 1
   WHERE total < 2147483647
 `
 
@@ -52,7 +57,10 @@ export async function onRequest({ request, env }) {
   if (!event) return reply(400)
 
   try {
-    await env.COUNTS.prepare(increment).bind(event).run()
+    const statement = event === 'app_opened'
+      ? env.COUNTS.prepare(incrementAppOpen)
+      : env.COUNTS.prepare(increment).bind(event)
+    await statement.run()
     return reply(204)
   } catch {
     return reply(503)
