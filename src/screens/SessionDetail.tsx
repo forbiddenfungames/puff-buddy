@@ -81,6 +81,12 @@ export function SessionDetail({
   const notes = noteCount(preview)
   const duration = (session.endedAt ?? session.startedAt) - session.startedAt
   const puffs = preview.puffs.length
+  const moodSummary = totals.length > 0 && (
+    <section className="block">
+      <h2 className="block-title">Head, overall</h2>
+      <MoodTotals totals={totals} />
+    </section>
+  )
 
   return (
     <div className="detail">
@@ -115,61 +121,36 @@ export function SessionDetail({
         <span className="sep">·</span>
         <span>lasted {fmtMinutes(duration)}</span>
       </div>
-      <div className="detail-row">
+      {!editing && <div className="detail-row">
         <span>{puffs} {puffs === 1 ? 'puff' : 'puffs'}</span>
-        {!editing && <div className="detail-copy">
+        <div className="detail-copy">
           <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={copySession}>
             Copy as text
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={onEdit}>Edit session</button>
           {copied === 'ok' && <span className="detail-copied">Copied. Paste it into Google Docs or Notes.</span>}
           {copied === 'fail' && <span className="detail-copied is-error">Clipboard unavailable.</span>}
-        </div>}
-      </div>
+        </div>
+      </div>}
 
       {editing && (
-        <section className="session-editor" aria-label="Edit session">
-          <h2 className="block-title">Edit session</h2>
-          <p>Delete individual puffs below. Their moods and notes will be removed when you save.</p>
-          <p role="status">{removed.length} {removed.length === 1 ? 'puff' : 'puffs'} marked for deletion.</p>
+        <section className="session-editor" aria-labelledby="edit-session-title">
+          <div>
+            <h2 className="block-title" id="edit-session-title">Edit session</h2>
+            <p role="status">{removed.length
+              ? `${removed.length} ${removed.length === 1 ? 'puff' : 'puffs'} marked for deletion`
+              : `${puffs} ${puffs === 1 ? 'puff' : 'puffs'}`}</p>
+          </div>
           <div className="data-actions">
-            <button type="button" className="btn btn-primary" disabled={working || removed.length === 0} onClick={() => void save()}>{pending === 'save' ? 'Saving…' : 'Save changes'}</button>
-            <button type="button" className="btn btn-ghost" disabled={working} onClick={onCloseEdit}>Cancel</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={onCloseEdit}>Cancel</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={working || removed.length === 0} onClick={() => void save()}>{pending === 'save' ? 'Saving…' : 'Save changes'}</button>
           </div>
-          <div className="session-actions">
-            <button type="button" className="btn btn-secondary" disabled={!canResume || working || removed.length > 0} onClick={() => void resume()}>
-              {pending === 'resume' ? 'Resuming…' : 'Resume session'}
-            </button>
-            <button type="button" className="link link-danger" disabled={working} onClick={() => deleteDialog.current?.showModal()}>
-              Delete session
-            </button>
-            {!canResume && <p className="data-copy">Finish the active session before resuming this one.</p>}
-            {canResume && removed.length > 0 && <p className="data-copy">Save or undo the marked deletions before resuming.</p>}
-          </div>
-          <dialog ref={deleteDialog} className="confirm-dialog" aria-labelledby="delete-session-title" aria-describedby="delete-session-copy">
-            <h2 id="delete-session-title">Delete session?</h2>
-            <p id="delete-session-copy">
-              This permanently removes the <strong>{session.strain.name}</strong> session from {fmtDate(session.date, { year: true })} at {fmtClock(session.startedAt)} and all its puffs, moods and notes. This cannot be undone. Separate backups and exported files stay unchanged.
-            </p>
-            <div className="data-actions">
-              <button type="button" className="btn btn-ghost" onClick={() => deleteDialog.current?.close()}>Cancel</button>
-              <button type="button" className="btn btn-danger" onClick={() => {
-                deleteDialog.current?.close()
-                onDelete()
-              }}>Delete permanently</button>
-            </div>
-          </dialog>
         </section>
       )}
       {error && <p className="sync-error" role="alert">{error}</p>}
       {saved && <p className="data-status" role="status">Session changes saved.</p>}
 
-      {totals.length > 0 && (
-        <section className="block">
-          <h2 className="block-title">Head, overall</h2>
-          <MoodTotals totals={totals} />
-        </section>
-      )}
+      {!editing && moodSummary}
 
       {session.puffs.map((p, index) => (
         <section className={'block puff-block' + (editing && removed.includes(p.n) ? ' is-removed' : '')} key={p.n}>
@@ -181,17 +162,42 @@ export function SessionDetail({
                 {p.endedAt ? ` · ${fmtMinutes(p.endedAt - p.startedAt)}` : ''}
               </span>
             </h2>
-            {editing && <button type="button" className={'btn btn-sm ' + (removed.includes(p.n) ? 'btn-ghost' : 'btn-danger')}
+            {editing && <button type="button" className={'link' + (removed.includes(p.n) ? '' : ' link-danger')}
               disabled={working} aria-label={`${removed.includes(p.n) ? 'Undo deletion of' : 'Delete'} puff ${index + 1}`}
               onClick={() => setRemoved(ns => ns.includes(p.n) ? ns.filter(n => n !== p.n) : [...ns, p.n])}>
               {removed.includes(p.n) ? 'Undo deletion' : 'Delete puff'}
             </button>}
           </div>
-          {editing && removed.includes(p.n) ? <p className="data-copy">Puff {index + 1} will be deleted when you save.</p> :
-            <Feed events={[...p.events].sort((a, b) => a.at - b.at)} since={p.startedAt} order="oldest" showClock emptyText="Nothing logged for this puff." />}
+          {editing && removed.includes(p.n) ? <p className="data-copy">Saving removes this puff and its moods and notes.</p> :
+            <Feed events={[...p.events].sort((a, b) => a.at - b.at)} since={p.startedAt} order="oldest" showClock />}
         </section>
       ))}
       {session.puffs.length === 0 && <p className="feed-empty">No puffs in this session. {editing ? 'Resume' : 'Open Edit session and resume'} to start a new puff.</p>}
+
+      {editing && moodSummary}
+      {editing && <section className="session-actions" aria-label="Session actions">
+        <button type="button" className="btn btn-ghost" disabled={!canResume || working || removed.length > 0} onClick={() => void resume()}>
+          {pending === 'resume' ? 'Resuming…' : 'Resume session'}
+        </button>
+        <button type="button" className="btn btn-danger" disabled={working} onClick={() => deleteDialog.current?.showModal()}>
+          Delete session
+        </button>
+        {!canResume && <p className="data-copy">Finish the active session before resuming this one.</p>}
+        {canResume && removed.length > 0 && <p className="data-copy">Save or undo the marked deletions before resuming.</p>}
+        <dialog ref={deleteDialog} className="confirm-dialog" aria-labelledby="delete-session-title" aria-describedby="delete-session-copy">
+          <h2 id="delete-session-title">Delete session?</h2>
+          <p id="delete-session-copy">
+            This permanently removes the <strong>{session.strain.name}</strong> session from {fmtDate(session.date, { year: true })} at {fmtClock(session.startedAt)} and all its puffs, moods and notes. This cannot be undone. Separate backups and exported files stay unchanged.
+          </p>
+          <div className="data-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => deleteDialog.current?.close()}>Cancel</button>
+            <button type="button" className="btn btn-danger" onClick={() => {
+              deleteDialog.current?.close()
+              onDelete()
+            }}>Delete permanently</button>
+          </div>
+        </dialog>
+      </section>}
 
       {justFinished && !editing && <footer className="detail-foot">
         <button type="button" className="btn btn-primary btn-xl" onClick={onNew}>

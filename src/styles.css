@@ -437,17 +437,22 @@ input[type='date'].input { min-height: 49px; }
 .back { display: inline-block; margin: 4px 0 8px; }
 .detail .h-display { margin: 0; overflow-wrap: anywhere; }
 .detail-meta { color: var(--ink-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.puff-block { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 20px; }
+.puff-block { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: 12px 16px; }
+.puff-block + .puff-block, .session-editor + .puff-block { margin-top: 10px; }
 .puff-block .block-title { flex-wrap: wrap; }
-.puff-block-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.puff-block-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .puff-block-header .block-title { min-width: 0; margin-bottom: 0; }
-.puff-block-header > .btn { flex-shrink: 0; }
+.puff-block-header > .link { flex-shrink: 0; min-height: 44px; }
+.puff-block-header + .feed { margin-top: 6px; border-top: 1px solid var(--line); }
 .puff-block.is-removed { border-style: dashed; background: var(--surface-2); }
 .puff-block.is-removed .block-title { text-decoration: line-through; color: var(--ink-3); }
-.session-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #b2a4cc; }
-.session-actions .link-danger { min-height: 44px; color: #862e27; }
+.puff-block.is-removed .data-copy { margin: 4px 0 0; }
+.session-editor { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin: 20px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.session-editor .block-title, .session-editor p { margin: 0; }
+.session-editor p { color: var(--ink-2); font-size: 13px; }
+.session-editor .btn { min-height: 44px; }
+.session-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .session-actions .data-copy { flex-basis: 100%; margin: 0; }
-.session-editor { margin-top: 24px; padding: 20px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--lilac); font-size: 13px; }
 .confirm-dialog { width: min(440px, calc(100% - 36px)); max-height: calc(100dvh - 36px); overflow: auto; padding: 26px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); }
 .confirm-dialog::backdrop { background: #18231788; }
 .confirm-dialog h2 { margin: 0 0 12px; font-family: var(--font-display); }

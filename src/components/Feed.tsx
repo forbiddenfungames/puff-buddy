@@ -61,7 +61,7 @@ export function Feed({
   order?: 'newest' | 'oldest'
   showClock?: boolean
   onRemove?: (id: string) => void
-  emptyText: string
+  emptyText?: string
 }) {
   const [toggledTimes, setToggledTimes] = useState<Set<string>>(() => new Set())
   const [pendingRemoval, setPendingRemoval] = useState<string[]>([])
@@ -73,7 +73,7 @@ export function Feed({
   }
   const rows = groupEvents(events)
   if (order === 'newest') rows.reverse()
-  if (rows.length === 0) return <p className="feed-empty">{emptyText}</p>
+  if (rows.length === 0) return emptyText ? <p className="feed-empty">{emptyText}</p> : null
   return (
     <>
     <ol className="feed">

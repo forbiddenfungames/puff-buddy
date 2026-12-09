@@ -227,6 +227,17 @@ test('saved and just-finished details read oldest first and keep management acti
   }
 })
 
+test('edit and completed sessions show empty puff timing without a log placeholder', () => {
+  const input = structuredClone(session)
+  input.puffs[1].events = []
+  for (const html of [detail(true, true, false, input), detail(false, true, true, input)]) {
+    const text = html.replace(/<[^>]+>/g, ' ')
+    assert.match(text, /Puff 1[\s\S]*First note[\s\S]*Puff 2\s+\d{2}:\d{2} · 7m/)
+    assert.ok(!html.includes('Nothing logged for this puff.'))
+    assert.doesNotMatch(html, /class="feed-empty"/)
+  }
+})
+
 test('edit exposes resume and confirmed deletion, preserving the active-session guard', () => {
   const html = detail(true)
   assert.match(html, /<button[^>]*>Resume session<\/button>/)
