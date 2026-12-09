@@ -113,11 +113,12 @@ service cloud.firestore {
     }
     function validNote(userId, e) {
       let policy = /databases/$(database)/documents/users/$(userId)/security/notes;
-      let p = existsAfter(policy) ? getAfter(policy).data : null;
+      let enrolled = existsAfter(policy);
+      let p = enrolled ? getAfter(policy).data : {};
       let plain = e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'text']) && e.text is string;
       let conversion = 'decryptedFromIv' in request.resource.data;
       // Check the post-commit state even when the policy changes in the same batch.
-      return p == null || disabledNotePolicy(p) ? plain && !conversion
+      return !enrolled || disabledNotePolicy(p) ? plain && !conversion
         : validNotePolicy(p) && (p.status == 'decrypting' ? plain && conversion && convertsExistingNote(e, p)
           : !conversion && e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'sealed']) && validSealed(e.sealed, p));
     }
