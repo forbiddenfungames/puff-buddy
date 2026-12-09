@@ -25,6 +25,23 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['erased'])
         && request.resource.data.erased == true;
     }
+    function validNotePolicy(p) {
+      return p.keys().hasOnly(['version', 'keyId', 'status', 'salt'])
+        && p.version is int && p.version == 2
+        && p.keyId is string && p.keyId.matches('[0-9a-f]{64}')
+        && p.salt is string && p.salt.matches('[A-Za-z0-9+/]{21}[AQgw]==')
+        && p.status in ['migrating', 'ready'];
+    }
+    match /users/{userId}/security/notes {
+      allow get: if owner(userId);
+      allow create: if writable(userId) && validNotePolicy(request.resource.data)
+        && request.resource.data.status == 'migrating';
+      allow update: if writable(userId) && validNotePolicy(resource.data) && validNotePolicy(request.resource.data)
+        && request.resource.data.keyId == resource.data.keyId
+        && request.resource.data.salt == resource.data.salt
+        && (resource.data.status == 'migrating' || request.resource.data.status == 'ready');
+      allow delete: if owner(userId) && erased(userId);
+    }
     function liveSession(s) {
       return s.keys().hasOnly(['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'puffNumbers', 'lifecycleRevision', 'deleted'])
         && s.id is string && s.date is string && s.strain is map && s.grams is number
@@ -65,10 +82,31 @@ service cloud.firestore {
         && (request.resource.data.endedAt == null || request.resource.data.endedAt is number)
         && retained(userId, request.resource.data.sessionKey, request.resource.data.sessionId, request.resource.data.n);
     }
+    function validSealed(s, policy) {
+      let p = getAfter(policy).data;
+      return validNotePolicy(p) && s is map && s.keys().hasOnly(['v', 'keyId', 'iv', 'data'])
+        && s.v is int && s.v == 1 && s.keyId is string && s.keyId == p.keyId
+        && s.iv is string && s.iv.matches('[A-Za-z0-9+/]{16}')
+        && s.data is string && s.data.size() >= 24
+        // UTF-16LE text plus the 16-byte GCM tag has an even byte length.
+        // Accept canonical padded base64 for 0, 2 or 4 bytes modulo 6.
+        && s.data.matches('([A-Za-z0-9+/]{8})*([A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|[A-Za-z0-9+/]{5}[AQgw]==)?');
+    }
+    function validNote(userId, e) {
+      let policy = /databases/$(database)/documents/users/$(userId)/security/notes;
+      // Check the post-commit policy so a queued plaintext note cannot land
+      // after enrollment, even if a single batch also creates the marker.
+      return existsAfter(policy)
+        ? e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'sealed']) && validSealed(e.sealed, policy)
+        : e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'text']) && e.text is string;
+    }
     function liveEvent(userId, e) {
       return e.keys().hasOnly(['sessionId', 'sessionKey', 'puff', 'event', 'deleted'])
         && e.deleted == false && e.event is map && e.event.id is string
-        && e.event.at is number && e.event.kind in ['mood', 'note']
+        && e.event.at is number && (!('groupId' in e.event) || e.event.groupId is string)
+        && ((e.event.kind == 'mood' && e.event.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'label', 'emoji'])
+              && e.event.label is string && e.event.emoji is string)
+          || (e.event.kind == 'note' && validNote(userId, e.event)))
         && retained(userId, e.sessionKey, e.sessionId, e.puff);
     }
     match /users/{userId}/events/{eventId} {
@@ -79,7 +117,7 @@ service cloud.firestore {
         && request.resource.data.puff == resource.data.puff
         && ((request.resource.data.keys().hasOnly(['sessionId', 'puff', 'deleted'])
               && request.resource.data.deleted == true)
-          || (resource.data.deleted == false && liveEvent(userId, request.resource.data)));
+          || (resource.data.get('deleted', false) == false && liveEvent(userId, request.resource.data)));
     }
     match /users/{userId}/state/active {
       allow create, update: if writable(userId)

@@ -15,6 +15,8 @@ import { AppLogo } from './components/AppLogo'
 import { emptyHistorySearch } from './historySearch'
 import type { Session, Store } from './types'
 import { useNavigation } from './useNavigation'
+import { trackScreen, trackUsage, type UsageScreen } from './analytics'
+import { UsageConsentPrompt } from './components/UsageAnalytics'
 
 const AccountTracker = lazy(() => import('./cloud/AccountTracker'))
 
@@ -91,9 +93,12 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
       }
     }
   }, [view, store.sessions, live, busy, dataState, setView])
-  const resume = async (id: string) => {
-    const resumed = await actions.resumeSession(id)
-    if (resumed) setView({ name: 'session' })
+  const resume = (id: string) => {
+    const resumed = actions.resumeSession(id)
+    if (resumed) {
+      trackUsage('journal_resumed')
+      setView({ name: 'session' })
+    }
     return resumed
   }
   const history = () => <HistoryScreen store={store}
@@ -106,6 +111,7 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
     strain={view.name === 'history' ? view.strain : undefined}
     onStrainChange={strain => setView({ name: 'history', strain })}
     search={historySearch} onSearchChange={next => {
+      if (!historySearch.query.trim() && next.query.trim()) trackUsage('history_searched')
       if (next.query.trim() || next.filters.length || next.emotions.length) requestJournal?.()
       setHistorySearch(next)
     }}
@@ -116,8 +122,10 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
     }} />
 
   let content: JSX.Element
+  let screen: UsageScreen | null
   if (view.name === 'detail') {
     const session = store.sessions.find(s => s.id === view.id)
+    screen = session ? 'detail' : null
     content = session ? (
       <SessionDetail
         key={session.id}
@@ -141,12 +149,15 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
       <p className="sync-copy" role="status">{dataState === 'cached' ? 'Reconnect to load this session.' : 'Loading session…'}</p>
     )
   } else if (view.name === 'settings') {
+    screen = 'settings'
     content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery}
       busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} dataState={dataState}
       onRequestJournal={historyRequested || historyLoaded ? undefined : requestJournal} />
   } else if (view.name === 'history') {
+    screen = view.tab === 'statistics' ? 'statistics' : 'history'
     content = history()
   } else if (live) {
+    screen = 'live'
     content = (
       <LiveScreen
         key={live.id}
@@ -158,17 +169,27 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
         onNote={actions.addNote}
         onRemove={actions.removeEvent}
         onAnother={actions.anotherPuff}
-        onDone={async endedAt => {
-          const id = await actions.finishSession(endedAt)
-          if (id) setView({ name: 'detail', id, justFinished: true }, true)
+        onDone={endedAt => {
+          const id = actions.finishSession(endedAt)
+          if (id) {
+            trackUsage('journal_finished')
+            setView({ name: 'detail', id, justFinished: true }, true)
+          }
           return !!id
         }}
         onDiscardPuff={actions.discardPuff}
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} loadStrainHistory={loadStrainHistory} />
+    screen = 'setup'
+    content = <SetupScreen onStart={input => {
+      if (actions.startSession(input)) trackUsage('journal_started')
+    }} sessions={store.sessions} userId={userId} loadStrainHistory={loadStrainHistory} />
   }
+
+  useEffect(() => {
+    if (!busy && screen) trackScreen(screen)
+  }, [busy, screen])
 
   const showActionbar = view.name === 'session' && !!live
 
@@ -205,6 +226,7 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
         </div>
       </header>
       {sync}
+      {view.name !== 'settings' && <UsageConsentPrompt />}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
         <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings' && view.name !== 'history'} aria-busy={busy}>{content}</fieldset>
       </main>

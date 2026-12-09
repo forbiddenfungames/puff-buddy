@@ -51,7 +51,7 @@ transfers can remain on the device.
 
 - **Clear device history** removes the signed-out journal and its setup draft
   from this browser. Export a backup first if you want to keep them.
-- **Forget this device** removes local account copies and signs you out.
+- **Forget this device** signs you out and clears this account’s trusted access and local copies from the browser.
   Download unfinished uploads first. The offline cache is shared across
   accounts in this browser, so sync and close other tabs before clearing it.
 - **Delete account** asks you to verify your Google identity again, then
@@ -67,10 +67,21 @@ Use **Forget this device** on each browser where you kept a copy.
 
 The app serves its [fonts](public/font-licenses.txt) and strain catalog locally. Opening a Leafly link
 sends the selected strain or custom search term to Leafly. Enabled Firebase
-services and optional reCAPTCHA Enterprise can contact Google. Cloud records
-are readable by authorized project administrators. The journal has no
-end-to-end encryption. Review exported files and share previews before sending
-them, especially on shared computers.
+services and optional reCAPTCHA Enterprise can contact Google. Signed-in users can choose **Settings → Privacy & storage → Encrypt data**
+for synced note text. Choose a journal passphrase of at least 15 characters, or
+let your browser’s password manager generate and save a password. You’ll need
+it to open your notes on a new browser. Resetting your Google password cannot
+recover your journal password. An unlocked browser encrypts new notes and
+imports before sync and converts existing cloud notes. Administrators can
+still read other fields such as moods, timestamps and strains. Guest journals,
+old local copies and exports can contain readable notes.
+
+On a private browser, select **Trust this browser after sign-out** when you
+enable encryption, unlock notes, or visit Settings with your journal unlocked.
+Anyone who signs back in to the same account in that browser profile can then
+open its notes without entering the journal password. Leave this option off
+on shared browsers. Choose **Lock this tab and forget this browser** in
+Settings to remove trusted access.
 
 ## Sync and recovery
 

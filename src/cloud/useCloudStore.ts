@@ -11,10 +11,11 @@ import { SessionRepository, type CloudSnapshot, type JournalScope } from './repo
 import { OptimisticQueue } from './optimisticQueue'
 import { OfflineSessionJournal } from './offlineSessionJournal'
 import { optimisticActions } from './optimisticActions'
+import type { NoteKey } from './noteCrypto'
 import { useHistoryPages } from './useHistoryPages'
 
-export function useCloudStore(userId: string, view: View) {
-  const repository = useMemo(() => new SessionRepository(journalDatabase(), userId), [userId])
+export function useCloudStore(userId: string, view: View, key?: NoteKey) {
+  const repository = useMemo(() => new SessionRepository(journalDatabase(), userId, key), [userId, key])
   const needsHistory = view.name === 'history' && (view.tab === 'statistics' || !!view.strain)
   const detailId = view.name === 'detail' ? view.id : undefined
   const requested = useMemo<JournalScope>(() => needsHistory ? 'all' : detailId ? { sessionId: detailId } : 'active', [needsHistory, detailId])

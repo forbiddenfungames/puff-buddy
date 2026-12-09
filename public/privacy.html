@@ -60,6 +60,7 @@
         <nav aria-label="On this page">
           <a href="#journal">Journal</a>
           <a href="#google">Google sign-in</a>
+          <a href="#analytics">Usage analytics</a>
           <a href="#protection">Data protection</a>
           <a href="#sharing">Sharing</a>
           <a href="#controls">Export and deletion</a>
@@ -79,9 +80,20 @@
           <p>Firebase Authentication verifies your identity and provides a user ID and sign-in tokens. Puff Buddy uses them to open your journal, restrict access to your records and confirm your identity again before account deletion. The Account menu shows your name, and the Account button displays your profile picture when available. We show your email in Settings and before a guest upload so you can check the destination. The app does not add your Google name, email or profile picture to your entries or session summaries.</p>
         </section>
 
+        <section id="analytics">
+          <h2>Usage analytics</h2>
+          <p><strong>Aggregate counts.</strong> When available, aggregate counts are on by default for guests and signed-in users. Each time you start, finish or resume a journal session, search History or open Statistics, your browser sends the action name to our counter service on a Forbidden Fun Games domain. These counts help us understand which features people use. They can start before you answer the Google Analytics prompt.</p>
+          <p>Cloudflare hosts the counter service and processes connection details such as your IP address to deliver the request. The app sends counter requests without cookies, visitor or account IDs, referring pages, search text or journal contents. The service stores only private daily totals for each action. It keeps no individual event histories or request logs. When both reporting options are on, each action is counted once in our daily totals and eligible actions also appear separately in Google Analytics.</p>
+          <p>You can turn counts off at any time under <strong>Settings → Usage analytics → Share aggregate counts</strong>. Choosing <strong>Decline</strong> in the Google Analytics prompt turns off both options. We also honour earlier declines and Global Privacy Control for aggregate counts. Turning off counts stops new contributions from this browser. Existing totals cannot be linked back to a visitor.</p>
+          <p><strong>Google Analytics.</strong> When you choose <strong>Allow analytics</strong>, Google receives the time of your visit, screen names and feature actions. These events can show that you used a cannabis journal. Search terms, notes, strains, amounts, moods, journal record IDs, email addresses and Firebase account IDs stay out of analytics events.</p>
+          <p>Google Analytics uses first-party cookies to distinguish browsers and visits and processes technical details such as browser type and approximate location. You can turn it off under <strong>Settings → Usage analytics → Share usage with Google Analytics</strong>. Reports can still include activity sent while sharing was on. <a href="https://support.google.com/analytics/answer/11397207">How Google Analytics uses cookies</a>.</p>
+        </section>
+
         <section id="protection">
           <h2>How we store and protect your data</h2>
-          <p>Firebase Authentication stores your account details. Cloud Firestore stores synced journal entries separately under your Firebase user ID. Both services encrypt data in transit using HTTPS and at rest on Google’s servers. Firestore rules limit signed-in users to their own records. Authorized project administrators can access cloud records. Journals are not end-to-end encrypted.</p>
+          <p>Firebase Authentication stores your account details. Cloud Firestore stores synced journal entries separately under your Firebase user ID. Both services encrypt data in transit using HTTPS and at rest on Google’s servers. Firestore rules limit signed-in users to their own records. Authorized project administrators can read journal fields stored in Firebase. The optional <strong>Encrypt data</strong> setting protects synced note text with end-to-end encryption. You choose a journal password. Your browser uses it to encrypt note text before uploading it. Firebase stores the encrypted text and the settings your browser needs to open it. Your journal password stays out of Firebase. Session dates, strains, amounts, moods and note timestamps remain readable.</p>
+          <p>Choose a journal passphrase of at least 15 characters or use your browser’s password manager to generate and save one. You need your journal password to open notes on a new browser. Puff Buddy cannot reset it, and resetting your Google password cannot recover it. Encryption of existing cloud notes finishes when Settings reports it is on. Earlier browser caches, recovery copies, exports and service backups can still contain readable text.</p>
+          <p>By default, the journal asks for its password again after sign-out. Choosing <strong>Trust this browser after sign-out</strong> lets anyone who signs back in to the same account in this browser profile open the notes without entering the journal password. Avoid this option on shared browsers. Under <strong>Encrypt data</strong>, choose <strong>Lock this tab and forget this browser</strong> to remove trusted access.</p>
           <p>The app keeps your sign-in session in the browser tab or in memory. This browser automatically saves the account records it loads and keeps setup drafts separately for each account. When you start or finish a session offline, your changes stay on this device until you open the app with the same account and a connection. Signing out clears your account setup draft. Cached entries and recovery copies from interrupted uploads can remain on the device. On a shared device, choose <strong>Forget this device</strong> in <strong>Account → Settings → Privacy &amp; storage</strong> to clear local account copies and sign out.</p>
         </section>
 
@@ -100,7 +112,7 @@
           <p>Under <strong>Settings → Privacy &amp; storage</strong> you can choose what to remove.</p>
           <ul>
             <li><strong>Clear device history</strong> removes this browser’s guest journal and setup draft while signed out.</li>
-            <li><strong>Forget this device</strong> signs you out and attempts to clear local account copies and the app’s offline database for all accounts in this browser. Let changes sync and close other tabs first. Ordinary sign-out can leave offline and recovery copies behind.</li>
+            <li><strong>Forget this device</strong> signs you out and attempts to remove this account’s trusted access, its local copies and the app’s offline database for all accounts in this browser. Let changes sync and close other tabs first. Ordinary sign-out can leave offline and recovery copies behind.</li>
             <li><strong>Delete account</strong> asks you to verify your Google identity again. It removes the synced journal and Puff Buddy login and attempts to clear local account copies. Your Google account stays intact. If deletion is interrupted, reconnect and retry.</li>
           </ul>
           <p>After a synced deletion, the live database keeps minimal record identifiers to prevent old copies from restoring deleted content. After account deletion, a Firebase user ID marker remains indefinitely in Firestore to block writes from old logins. This marker contains no journal content. Deleting your account leaves guest history, downloads, shared copies and other devices’ caches untouched. Service providers may retain logs or backups under their own retention policies.</p>

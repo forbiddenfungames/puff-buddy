@@ -17,11 +17,11 @@ export interface PuffRecord {
   endedAt: number | null
 }
 
-export type EventRecord = {
+export type EventRecord<Event = PuffEvent> = {
   sessionId: string
   sessionKey?: string
   puff: number
-} & ({ deleted: false; event: PuffEvent } | { deleted: true; event?: PuffEvent })
+} & ({ deleted: false; event: Event } | { deleted: true; event?: Event })
 
 export interface ActiveRecord { sessionId: string | null }
 

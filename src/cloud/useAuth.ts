@@ -3,6 +3,7 @@ import { deleteUser, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithP
 import { auth, syncError, useTabPersistence } from './firebase'
 import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
+import { forgetNoteKey, notePolicyCacheKey } from './deviceNoteKey'
 import { clearSetupDraft } from '../setupDraft'
 
 function google() {
@@ -73,7 +74,10 @@ export function useAuth() {
         })
       } else await signOut(auth)
       const cleanup = await Promise.allSettled([
-        import('./database').then(({ closeDatabase }) => closeDatabase(forget)),
+        ...(forget ? [forgetNoteKey(user.uid)] : []),
+        import('./database').then(({ closeDatabase }) => closeDatabase(forget)).finally(() => {
+          if (forget) localStorage.removeItem(notePolicyCacheKey(user.uid))
+        }),
         Promise.resolve().then(() => {
           clearSetupDraft(user.uid)
           if (forget) clearAccountDeviceCopies(user.uid)

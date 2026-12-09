@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 type Action = { label: string; description: string; run: () => void | Promise<void> }
 
 export interface PrivacyOptions {
+  encryption?: ReactNode
   clearGuest?: () => void
   account?: {
     email: string
@@ -40,10 +41,12 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
       <p className="data-copy">{account
         ? <>Signed in as <strong>{account.email}</strong>. This browser saves loaded sessions for offline use. Copies can remain after sign-out. Choose <strong>Forget this device</strong> to clear them.</>
         : 'Guest sessions and unfinished strain searches are saved in this browser. Anyone using this browser profile can see them.'}</p>
+      {options.encryption ?? (!account && <div className="data-group encryption-setting"><h3>Encrypt data</h3>
+        <p className="data-copy">Sign in from Account to protect synced note text with a journal password.</p></div>)}
       <details className="privacy-notice">
         <summary>How Puff Buddy uses your data</summary>
         <p>Signing in with Google links your Puff Buddy account to your identity. New signed-in sessions, including times, strains, amounts, moods and notes, sync to Google Firebase. Guest history moves only when you choose to upload it.</p>
-        <p>Access rules limit each account to its own records. Authorized project administrators can access cloud data. Journals are not end-to-end encrypted. App Check may use Google reCAPTCHA Enterprise to protect sync.</p>
+        <p>Access rules limit each account to its own records. Project administrators can read journal fields stored in Firebase. With Encrypt data enabled, the browser encrypts note text before syncing and unlocks it with your journal password. App Check may use Google reCAPTCHA Enterprise to protect sync.</p>
         <p>Deleted content is erased from the live database. Record IDs prevent old imports from restoring it. Account deletion keeps only a user ID marker to block writes from old logins. Failed uploads and older recovery copies can remain in this browser.</p>
         <p>Exported files and clipboard copies are unencrypted. Session sharing includes times and strain names, with notes off by default. Opening a Leafly link sends the strain or custom search to Leafly.</p>
       </details>
@@ -55,7 +58,7 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
         {account && <>
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy || account.pending} onClick={() => ask({
             label: 'Forget this device', run: account.forget,
-            description: 'Sign out and remove this account’s drafts, unfinished uploads and recovery copies. Clear the offline database for this app in this browser, including other accounts’ cached data. Close other tabs after they sync. Guest history and cloud records will stay.',
+            description: 'Sign out, remove this browser’s trusted access to the account, and clear its drafts, unfinished uploads and recovery copies. Clear the offline database for this app in this browser, including other accounts’ cached data. Close other tabs after they sync. Guest history and cloud records will stay.',
           })}>Forget this device</button>
           <button type="button" className="link link-danger" disabled={busy || account.pending} onClick={() => ask({
             label: 'Delete account', run: account.erase,

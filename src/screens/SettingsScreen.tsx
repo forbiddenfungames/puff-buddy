@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { PrivacySettings, type PrivacyOptions } from '../components/PrivacySettings'
+import { UsageAnalyticsSetting } from '../components/UsageAnalytics'
 import { MAX_IMPORT_BYTES, dateStamp, downloadFile, exportJSON, parseImport, sessionsToCSV, storeSize, type ImportedData } from '../dataio'
 import { copyRich, historyBlocks, toHTML, toMarkdown } from '../readable'
 import { noteCount } from '../stats'
@@ -138,6 +139,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
         {recovery}
       </section>
       <PrivacySettings options={privacy} busy={privacy.account ? privacy.account.pending : busy} />
+      <UsageAnalyticsSetting />
     </div>
   )
 }

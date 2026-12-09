@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, onSnapshotsInSync, orderBy, query,
+  collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, onSnapshotsInSync, orderBy, query,
   runTransaction, setDoc, startAfter, waitForPendingWrites, where, writeBatch,
   type DocumentData, type DocumentReference, type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot, type QuerySnapshot, type Transaction,
 } from 'firebase/firestore'
@@ -8,6 +8,7 @@ import { endTimeError } from '../sessionTiming'
 import { lastPuffNumber } from '../sessionPuffs'
 import type { PuffEvent, Session, SessionSummary, Store } from '../types'
 import { assembleStore, recordId, type ActiveRecord, type EventRecord, type PuffRecord, type SessionRecord } from './model'
+import { decryptNote, encryptNote, type EncryptedNote, type NoteKey } from './noteCrypto'
 
 export interface CloudSnapshot { store: Store; pending: boolean; cached: boolean; incomplete?: true }
 export type JournalScope = 'all' | 'active' | { sessionId: string; localActive?: boolean }
@@ -30,9 +31,12 @@ interface HistoryQuery {
 interface SessionWatch {
   session?: DocumentSnapshot
   puffs?: QuerySnapshot
-  events?: QuerySnapshot
+  events?: { records: EventRecord[]; metadata: QuerySnapshot['metadata'] }
   stop: (() => void)[]
 }
+
+type StoredEvent = PuffEvent | EncryptedNote
+type EnqueueSnapshot = (work: () => void | Promise<void>) => void
 
 const currentPuff = (s: SessionRecord) => s.puffNumbers ? (s.puffNumbers[s.puffNumbers.length - 1] ?? 0) : s.lastPuff
 const collections = ['sessions', 'puffs', 'events', 'state']
@@ -41,13 +45,44 @@ const parent = (sessionId: string) => ({ sessionId, sessionKey: recordId(session
 
 /** Each event has its own document, so offline edits cannot replace other events. */
 export class SessionRepository {
-  constructor(private db: Firestore, private userId: string) {}
+  constructor(private db: Firestore, private userId: string, private noteKey?: NoteKey) {}
+  private preparingEvents = new Map<string, Promise<void>>()
 
   private group(name: string) { return collection(this.db, 'users', this.userId, name) }
   private session(id: string) { return doc(this.group('sessions'), recordId(id)) }
   private puff(id: string, n: number) { return doc(this.group('puffs'), recordId(id, n)) }
   private event(id: string, n: number, eventId: string) { return doc(this.group('events'), recordId(id, n, eventId)) }
   private active() { return doc(this.group('state'), 'active') }
+
+  private storedEvent(id: string, puff: number, event: PuffEvent) {
+    const record = (event: StoredEvent): EventRecord<StoredEvent> => ({ ...parent(id), puff, event, deleted: false })
+    if (event.kind === 'note' && this.noteKey) return encryptNote(this.noteKey, this.userId, id, puff, event).then(record)
+    return record(event)
+  }
+
+  private async openEvent(row: QueryDocumentSnapshot): Promise<EventRecord> {
+    const { deleted, sessionId, puff, event } = row.data() as EventRecord<StoredEvent>
+    if (deleted) return { deleted: true, sessionId, puff }
+    if ('sealed' in event) {
+      if (!this.noteKey) throw new Error('Unlock your encrypted notes with your notes password.')
+      return { deleted: false, sessionId, puff, event: await decryptNote(this.noteKey, this.userId, sessionId, puff, event) }
+    }
+    if (event.kind === 'note' && typeof event.text !== 'string') throw new Error('Unable to read the stored note.')
+    return { deleted: false, sessionId, puff, event }
+  }
+
+  // Keep decrypted notes only in this listener's memory. Metadata-only changes
+  // and edits to other events do not need to decrypt the full journal again.
+  private eventReader() {
+    const records = new Map<string, EventRecord>()
+    return async (snapshot: QuerySnapshot) => {
+      await Promise.all(snapshot.docChanges().map(async change => {
+        if (change.type === 'removed') records.delete(change.doc.id)
+        else records.set(change.doc.id, await this.openEvent(change.doc))
+      }))
+      return [...records.values()]
+    }
+  }
 
   subscribeHistory(next: (page: HistoryPage) => void, error: (e: Error) => void) {
     const pageSize = 20
@@ -155,6 +190,7 @@ export class SessionRepository {
       tx.set(doc(this.db, 'erasedAccounts', this.userId), { erased: true })
     })
     for (const name of collections) await this.purge(name)
+    await deleteDoc(doc(this.group('security'), 'notes'))
   }
 
   // Use only the first complete, acknowledged subscription. This avoids
@@ -189,21 +225,37 @@ export class SessionRepository {
   }
 
   subscribe(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, scope: JournalScope = 'all') {
-    if (scope !== 'all') return this.subscribeSessions(next, error, typeof scope === 'object' ? scope : undefined)
+    // Keep Firestore's ordering across asynchronous decryption, including its
+    // in-sync notifications. The optimistic queue observes each local write,
+    // acknowledgement and rollback in the same order as the SDK.
+    let stopped = false
+    let tail = Promise.resolve()
+    const stop = () => { if (!stopped) { stopped = true; unsubscribe() } }
+    const fail = (e: Error) => { if (!stopped) { stop(); error(e) } }
+    const enqueue: EnqueueSnapshot = work => {
+      tail = tail.then(() => { if (!stopped) return work() }).catch(fail)
+    }
+    const unsubscribe = scope === 'all' ? this.subscribeAll(next, fail, enqueue)
+      : this.subscribeSessions(next, fail, enqueue, typeof scope === 'object' ? scope : undefined)
+    return stop
+  }
+
+  private subscribeAll(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, enqueue: EnqueueSnapshot) {
     const data: Record<string, unknown[]> = {}
     let initial: Map<string, QueryDocumentSnapshot[]> | undefined = new Map()
     const metadata = new Map<string, { pending: boolean; cached: boolean }>()
+    const readEvents = this.eventReader()
     const stop = collections.map(name => onSnapshot(
-      this.group(name), { includeMetadataChanges: true }, snapshot => {
+      this.group(name), { includeMetadataChanges: true }, snapshot => enqueue(async () => {
         initial?.set(name, snapshot.docs)
-        data[name] = snapshot.docs.map(d => d.data())
+        data[name] = name === 'events' ? await readEvents(snapshot) : snapshot.docs.map(d => d.data())
         metadata.set(name, { pending: snapshot.metadata.hasPendingWrites, cached: snapshot.metadata.fromCache })
-      }, error,
+      }), error,
     ))
     // Publish after all affected listeners have processed a change. This avoids
     // unmounting the live form (and losing its draft note) between puff snapshots.
-    stop.push(onSnapshotsInSync(this.db, () => {
-      if (metadata.size !== 4) return
+    stop.push(onSnapshotsInSync(this.db, () => enqueue(() => {
+      if (metadata.size !== collections.length) return
       const pending = [...metadata.values()].some(m => m.pending)
       const cached = [...metadata.values()].some(m => m.cached)
       if (initial && !pending && !cached) {
@@ -215,11 +267,11 @@ export class SessionRepository {
         store: assembleStore(data.sessions as SessionRecord[], data.puffs as PuffRecord[], data.events as EventRecord[], (data.state[0] as ActiveRecord) ?? { sessionId: null }),
         pending, cached,
       })
-    }))
+    })))
     return () => stop.forEach(unsubscribe => unsubscribe())
   }
 
-  private subscribeSessions(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void,
+  private subscribeSessions(next: (snapshot: CloudSnapshot) => void, error: (e: Error) => void, enqueue: EnqueueSnapshot,
     detailScope?: { sessionId: string; localActive?: boolean }) {
     const detailId = detailScope?.sessionId
     const watches = new Map<string, SessionWatch>()
@@ -240,29 +292,32 @@ export class SessionRepository {
       if (watches.has(id)) return
       const rows: SessionWatch = { stop: [] }
       watches.set(id, rows)
-      rows.stop.push(onSnapshot(this.session(id), options, snapshot => {
+      rows.stop.push(onSnapshot(this.session(id), options, snapshot => enqueue(() => {
         rows.session = snapshot
         changed = true
-      }, error))
-      for (const name of ['puffs', 'events'] as const) {
-        rows.stop.push(onSnapshot(query(this.group(name), where('sessionId', '==', id)), options, snapshot => {
-          rows[name] = snapshot
-          changed = true
-        }, error))
-      }
+      }), error))
+      const readEvents = this.eventReader()
+      rows.stop.push(onSnapshot(query(this.group('puffs'), where('sessionId', '==', id)), options, snapshot => enqueue(() => {
+        rows.puffs = snapshot
+        changed = true
+      }), error))
+      rows.stop.push(onSnapshot(query(this.group('events'), where('sessionId', '==', id)), options, snapshot => enqueue(async () => {
+        rows.events = { records: await readEvents(snapshot), metadata: snapshot.metadata }
+        changed = true
+      }), error))
     }
 
     if (detailId !== undefined) watch(detailId)
-    const stopState = onSnapshot(this.active(), options, snapshot => {
+    const stopState = onSnapshot(this.active(), options, snapshot => enqueue(() => {
       state = snapshot
       const activeId: string | null = snapshot.data()?.sessionId ?? null
       if (activeId !== null) watch(activeId)
       // The pointer can change again before an intermediate session finishes loading.
       releaseUnused(activeId, lastActive)
       changed = true
-    }, error)
+    }), error)
 
-    const stopSync = onSnapshotsInSync(this.db, () => {
+    const stopSync = onSnapshotsInSync(this.db, () => enqueue(() => {
       if (!changed || !state) return
       const activeId: string | null = state.data()?.sessionId ?? null
       const sessions: SessionRecord[] = [], puffs: PuffRecord[] = [], events: EventRecord[] = []
@@ -271,7 +326,7 @@ export class SessionRepository {
         if (!rows.session || !rows.puffs || !rows.events) return
         if (rows.session.exists()) sessions.push(rows.session.data() as SessionRecord)
         for (const row of rows.puffs.docs) puffs.push(row.data() as PuffRecord)
-        for (const row of rows.events.docs) events.push(row.data() as EventRecord)
+        for (const event of rows.events.records) events.push(event)
         metadata.push(rows.session.metadata, rows.puffs.metadata, rows.events.metadata)
       }
       const detail = detailId === undefined ? undefined : watches.get(detailId)?.session
@@ -303,7 +358,7 @@ export class SessionRepository {
       lastActive = activeId
       changed = false
       next({ store, pending, cached })
-    })
+    }))
     return () => {
       stopSync()
       stopState()
@@ -354,7 +409,9 @@ export class SessionRepository {
   }
 
   async reconcileOfflineSession(session: Session, origin: 'local' | 'cloud'): Promise<OfflineSessionResult> {
-    // Wait for this device's queued parents, moods and notes before inspecting the server.
+    // Let previously submitted notes finish encryption and reach the SDK
+    // before waiting for its pending writes and checking the server timestamps.
+    await Promise.all(this.preparingEvents.values())
     await waitForPendingWrites(this.db)
     const { id, endedAt } = session
     const expected = session.puffs[session.puffs.length - 1]
@@ -498,12 +555,25 @@ export class SessionRepository {
     if (sealed) await this.purgeChildren(id)
   }
 
+  private writeEvent(id: string, puff: number, eventId: string, data: EventRecord<StoredEvent> | Promise<EventRecord<StoredEvent>>) {
+    const ref = this.event(id, puff, eventId)
+    const prior = this.preparingEvents.get(ref.id)
+    if (!prior && !(data instanceof Promise)) return setDoc(ref, data)
+    // Keep an immediate edit or deletion behind encryption of the same event.
+    // Only wait for dispatch to the SDK; offline writes need no server response here.
+    const dispatch = Promise.all([prior, data]).then(([, record]) => ({ saved: setDoc(ref, record) }))
+    const queued = dispatch.then(() => {}, () => {})
+    this.preparingEvents.set(ref.id, queued)
+    void queued.then(() => { if (this.preparingEvents.get(ref.id) === queued) this.preparingEvents.delete(ref.id) })
+    return dispatch.then(({ saved }) => saved)
+  }
+
   addEvent(id: string, puff: number, event: PuffEvent) {
-    return setDoc(this.event(id, puff, event.id), { ...parent(id), puff, event, deleted: false } satisfies EventRecord)
+    return this.writeEvent(id, puff, event.id, this.storedEvent(id, puff, event))
   }
 
   removeEvent(id: string, puff: number, eventId: string) {
-    return setDoc(this.event(id, puff, eventId), { sessionId: id, puff, deleted: true } satisfies EventRecord)
+    return this.writeEvent(id, puff, eventId, { sessionId: id, puff, deleted: true })
   }
 
   /** Retry-safe migration. Existing lifecycle state and deleted records always win. */
@@ -560,7 +630,7 @@ export class SessionRepository {
             const [existing, session] = await Promise.all([tx.get(this.event(original.id, p.n, event.id)), tx.get(this.session(original.id))])
             const s = session.data() as SessionRecord
             if (s.deleted || p.n > s.lastPuff || (s.puffNumbers && !s.puffNumbers.includes(p.n)) || existing.exists()) return
-            tx.set(this.event(original.id, p.n, event.id), { ...parent(original.id), puff: p.n, event, deleted: false })
+            tx.set(this.event(original.id, p.n, event.id), await this.storedEvent(original.id, p.n, event))
           })
         }
       }
@@ -572,7 +642,8 @@ export class SessionRepository {
 
   // Useful for exports and integration tests; the app uses live subscriptions.
   async read(): Promise<Store> {
-    const rows = await Promise.all(['sessions', 'puffs', 'events', 'state'].map(name => getDocs(this.group(name))))
-    return assembleStore(rows[0].docs.map(d => d.data() as SessionRecord), rows[1].docs.map(d => d.data() as PuffRecord), rows[2].docs.map(d => d.data() as EventRecord), (rows[3].docs[0]?.data() as ActiveRecord) ?? { sessionId: null })
+    const [sessions, puffs, events, state] = await Promise.all(collections.map(name => getDocs(this.group(name))))
+    return assembleStore(sessions.docs.map(d => d.data() as SessionRecord), puffs.docs.map(d => d.data() as PuffRecord),
+      await Promise.all(events.docs.map(row => this.openEvent(row))), (state.docs[0]?.data() as ActiveRecord) ?? { sessionId: null })
   }
 }

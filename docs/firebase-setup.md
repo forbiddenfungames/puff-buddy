@@ -11,7 +11,7 @@ and staging when testing account data.
 ## Configure a project
 
 1. In the [Firebase console](https://console.firebase.google.com/), register
-   a web app. Puff Buddy does not use Google Analytics.
+   a web app. Sign-in and sync work independently of the optional usage analytics below.
 2. Enable Google sign-in under Authentication. Set the support email and
    authorize the deployed hostname. Enter only the hostname, without a port
    or project path. Authorize `localhost` only in development projects.
@@ -25,13 +25,59 @@ and staging when testing account data.
    starting and fails production builds.
 5. For Pages, set the same values under **Settings → Secrets and variables →
    Actions → Variables** and run the workflow again. Vite embeds them at build
-   time. The same applies to the optional App Check key. Changing a variable
-   alone leaves the published bundle in place.
+   time, including the optional App Check key and analytics measurement ID.
 
 All `VITE_` values are public. Keep administrator credentials, service-account
 files and App Check debug tokens out of the bundle, repository and build logs.
 Use a dedicated origin for the journal. Other pages on the same hostname,
 scheme and port can access its browser storage even under different paths.
+
+## Enable usage analytics
+
+For default-on feature counts and their private daily report, see the
+[aggregate counter service](../counter-service/README.md). Its totals include
+actions from browsers that also opt in to GA4. Use the daily totals for action
+volume and GA4 for paths among consenting browsers. Adding counts across these
+reports would count some actions twice.
+
+1. In Firebase **Project settings → Integrations**, enable Google Analytics for
+   the intended project. In the linked GA4 property, open **Admin → Data streams**
+   and select Puff Buddy’s web stream. Copy its public `G-` measurement ID.
+   Use a separate stream for staging. [Firebase Analytics setup](https://firebase.google.com/docs/analytics/web/get-started) · [Find the measurement ID](https://support.google.com/analytics/answer/12270356)
+2. Before deploying, switch **Enhanced measurement** off for that stream. This
+   keeps Google’s automatic form, search, outbound-link and history tracking
+   from collecting extra data. Keep **User-provided data collection** off for
+   both the property and the Google tag. Leave Google signals and ads
+   personalization disabled and keep the property unlinked from advertising
+   destinations. [Enhanced measurement](https://support.google.com/analytics/answer/9216061) · [User-provided data settings](https://support.google.com/analytics/answer/14077171) · [Google signals and ad personalization](https://support.google.com/analytics/answer/9445345)
+3. Set `VITE_FIREBASE_MEASUREMENT_ID` in the repository’s **Settings → Secrets
+   and variables → Actions → Variables** and rerun the Pages workflow. For a
+   local test, use the staging ID in `.env.local` and restart Vite. Leave
+   the ID empty to turn off analytics for the build. Existing environments
+   with `VITE_FIREBASE_DISABLED=true` also keep analytics off after rebuilding.
+   Google sign-in remains available in both cases.
+4. Open the staging build in a fresh browser profile. Choose **Allow analytics**,
+   visit History and Statistics, and start and finish a test journal entry.
+   In GA4 **Reports → Realtime**, check the event counts and page titles.
+   Under **Settings → Usage analytics**, turn sharing off, then switch screens.
+   In the browser’s Network panel, confirm that subsequent actions generate no
+   new GA collection requests. [Realtime reports](https://support.google.com/analytics/answer/9271392)
+
+In **Reports → Engagement → Events**, choose a date range to see how often
+people started, finished or resumed a journal session (`journal_started`,
+`journal_finished`, `journal_resumed`) or used History search
+(`history_searched`). **Event count** measures occurrences and **Total users**
+counts distinct Analytics users who triggered each event. Use **Pages and
+screens** and group by page title to compare views of `setup`, `live`,
+`history`, `statistics`, `detail` and `settings`. GA’s own
+`session_start` means a visit to the app. A journal session starts when the
+app records `journal_started`. [Events report](https://support.google.com/analytics/answer/12926615) · [Pages and screens report](https://support.google.com/analytics/answer/12926732)
+
+Reports begin when people opt in on this release. They cover guests and
+signed-in users who allow analytics and whose browsers deliver events. One
+person using multiple browsers or clearing cookies can count more than once.
+The app sends fixed screen and action names to GA4 and keeps journal contents,
+search text and Firebase account identifiers out of the events.
 
 ## Roll out rules and the web app together
 
@@ -39,6 +85,20 @@ This release changes child writes and deletions. Updated puff and event writes
 include a parent document key. Earlier clients omit that key, and earlier
 rules reject the updated writes and erasure operations. Plan a coordinated
 cutover. A Pages deployment does not change Firebase rules.
+
+Encryption also adds an owner-only policy at `users/{uid}/security/notes`.
+Publish the updated rules before serving this build. The app checks the policy
+before opening the journal. Once a user enables encryption, earlier clients’
+plaintext note writes are rejected. Keep those tabs online until pending edits
+sync, then reload them before enabling encryption. The owner chooses a journal
+password. The version 2 policy stores its public salt, key fingerprint and
+migration state. An interrupted migration resumes with the same password.
+Older backups and device caches can still contain plaintext. In staging,
+enable encryption on an account with existing notes. Sign in from a second
+browser, unlock with the password, and verify that new notes, old notes and
+imports contain only ciphertext in Firestore. Test an incorrect password and
+an interrupted migration. An unrecognized policy blocks setup and migration
+and preserves the account's existing records.
 
 1. Run `npm ci`, `npm test`, `npm run test:sync` and `npm run build`. The
    integration suite uses a demo project and the local Firestore emulator.

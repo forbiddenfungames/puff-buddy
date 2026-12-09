@@ -12,14 +12,23 @@ import { closeSession, exportJSON, parseImport } from '../src/dataio'
 import { deviceCopies } from '../src/cloud/deviceRecovery'
 import { OptimisticQueue } from '../src/cloud/optimisticQueue'
 import { optimisticActions } from '../src/cloud/optimisticActions'
+import { enablePasswordEncryption, migrateEncryptedNotes, parseNotePolicy } from '../src/cloud/noteVault'
+import { decryptNote, deriveNoteKey, encryptNote, generateNoteSalt } from '../src/cloud/noteCrypto'
+import { registerEncryptedRepositoryCases } from './encryptedRepositoryCases'
 
 let env: RulesTestEnvironment
 let a: SessionRepository, b: SessionRepository, dbA: Firestore, dbB: Firestore
+const emulator = process.env.FIRESTORE_EMULATOR_HOST ? {} : { host: '127.0.0.1', port: 8080 }
 const session = (id = 'session-a'): Session => ({
   id, date: '2026-09-12', strain: { name: 'Test strain', type: 'hybrid' }, grams: 0.5,
   startedAt: 1000, puffs: [{ n: 1, startedAt: 1000, events: [] }],
 })
 const note = (id: string) => ({ id, at: 1100, kind: 'note' as const, text: id })
+const testPassword = 'Autumn window meadow 27!'
+async function passwordSetup(password = testPassword) {
+  const salt = generateNoteSalt()
+  return { salt, key: await deriveNoteKey('alice', password, salt) }
+}
 const authenticated = (uid: string, ageSeconds = 0) => env.authenticatedContext(uid, {
   auth_time: Math.floor(Date.now() / 1000) - ageSeconds,
 }).firestore() as unknown as Firestore
@@ -27,7 +36,7 @@ const authenticated = (uid: string, ageSeconds = 0) => env.authenticatedContext(
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-puff-tracker',
-    firestore: { rules: await readFile('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+    firestore: { rules: await readFile('firestore.rules', 'utf8'), ...emulator },
   })
 })
 beforeEach(async () => {
@@ -37,6 +46,212 @@ beforeEach(async () => {
   a = new SessionRepository(dbA, 'alice'); b = new SessionRepository(dbB, 'alice')
 })
 after(async () => { await env?.cleanup() })
+registerEncryptedRepositoryCases(() => ({ dbA, dbB }))
+
+test('only the owner can enable note encryption and the key and ready state are permanent', async () => {
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const { key, salt } = await passwordSetup()
+  const policy = { version: 2, keyId: key.keyId, salt, status: 'migrating' }
+  const bob = authenticated('bob')
+  const guest = env.unauthenticatedContext().firestore() as unknown as Firestore
+  for (const other of [bob, guest]) {
+    const ref = doc(other, marker.path)
+    await assertFails(getDoc(ref))
+    await assertFails(setDoc(ref, policy))
+    await assertFails(deleteDoc(ref))
+  }
+  for (const data of [{ ...policy, extra: true }, { ...policy, status: 'ready' },
+    { ...policy, version: 1 }, { ...policy, keyId: 'invalid' }, { ...policy, salt: 'A'.repeat(22) },
+    { ...policy, salt: 'A'.repeat(21) + 'B==' }, { version: 2, status: 'migrating', keyId: key.keyId },
+    { ...policy, password: testPassword }]) {
+    await assertFails(setDoc(marker, data))
+    if (data.status !== 'ready') assert.throws(() => parseNotePolicy(data), /unfamiliar/i)
+  }
+  await setDoc(marker, policy)
+  await assertFails(deleteDoc(marker))
+  const wrong = await deriveNoteKey('alice', 'Incorrect window meadow 30!', salt)
+  await assertFails(setDoc(marker, { ...policy, keyId: wrong.keyId }))
+  const otherSalt = generateNoteSalt()
+  await assertFails(setDoc(marker, { ...policy, salt: otherSalt }))
+  await assert.rejects(enablePasswordEncryption(dbB, 'alice', wrong, salt), /password/i)
+  await assert.rejects(enablePasswordEncryption(dbB, 'alice', key, otherSalt), /changed/i)
+  await assert.rejects(migrateEncryptedNotes(dbB, 'alice', wrong), /password/i)
+  await enablePasswordEncryption(dbB, 'alice', key, salt)
+  assert.deepEqual((await getDoc(marker)).data(), { ...policy, status: 'ready' })
+  await assertFails(setDoc(marker, policy))
+  await assertFails(deleteDoc(marker))
+  await a.eraseAccountData()
+  assert.equal((await getDoc(marker)).exists(), false)
+  await assertFails(setDoc(marker, policy))
+})
+
+test('unsupported account policies stay intact when password enrollment or migration is attempted', async () => {
+  const { key, salt } = await passwordSetup()
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('keep'))
+  const eventRef = doc(dbA, 'users/alice/events', recordId('session-a', 1, 'keep'))
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const original = (await getDoc(eventRef)).data()!
+  const next = { version: 2, keyId: key.keyId, salt, status: 'migrating' }
+  for (const unsupported of [{ version: 1, keyId: key.keyId, status: 'migrating' }, { ...next, unexpected: 'field' }]) {
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore() as unknown as Firestore, marker.path), unsupported)
+    })
+    await assert.rejects(enablePasswordEncryption(dbA, 'alice', key, salt), /unfamiliar/i)
+    await assert.rejects(migrateEncryptedNotes(dbB, 'alice', key), /unfamiliar/i)
+    await assertFails(setDoc(marker, next))
+    await assertFails(setDoc(eventRef, original))
+    const sealed = await encryptNote(key, 'alice', 'session-a', 1, note('keep'))
+    await assertFails(setDoc(eventRef, { ...original, event: sealed }))
+    assert.deepEqual((await getDoc(marker)).data(), unsupported)
+    assert.deepEqual((await getDoc(eventRef)).data(), original)
+  }
+})
+
+test('concurrent password setups keep one configuration and its password opens migrated notes', async () => {
+  await a.start(session())
+  const original = { ...note('before-setup'), text: 'Keep the earlier recording.' }
+  await a.addEvent('session-a', 1, original)
+  const passwords = [testPassword, 'A different woodland password 43!']
+  const choices = await Promise.all(passwords.map(passwordSetup))
+  const attempts = await Promise.allSettled(choices.map(({ key, salt }, i) =>
+    enablePasswordEncryption(i === 0 ? dbA : dbB, 'alice', key, salt)))
+  assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1)
+  const winner = attempts.findIndex(result => result.status === 'fulfilled')
+  const policy = parseNotePolicy((await getDoc(doc(dbB, 'users/alice/security/notes'))).data())!
+  assert.deepEqual(policy, { version: 2, keyId: choices[winner].key.keyId, salt: choices[winner].salt, status: 'ready' })
+  const otherDevice = await deriveNoteKey('alice', passwords[winner], policy.salt)
+  assert.equal(otherDevice.keyId, policy.keyId)
+  const stored = (await getDoc(doc(dbB, 'users/alice/events', recordId('session-a', 1, original.id)))).get('event')
+  assert.equal('text' in stored, false)
+  assert.deepEqual(await decryptNote(otherDevice, 'alice', 'session-a', 1, stored), original)
+})
+
+test('enabling note encryption rejects stale offline and same-batch plaintext writes', async () => {
+  await a.start(session())
+  const { key, salt } = await passwordSetup()
+  const marker = doc(dbA, 'users/alice/security/notes')
+  const policy = { version: 2, keyId: key.keyId, salt, status: 'migrating' }
+  const path = 'users/alice/events/' + recordId('session-a', 1, 'old-client')
+  const entry = { sessionId: 'session-a', sessionKey: recordId('session-a'), puff: 1,
+    event: note('old-client'), deleted: false }
+  const atomic = writeBatch(dbA)
+  atomic.set(marker, policy)
+  atomic.set(doc(dbA, path), entry)
+  await assertFails(atomic.commit())
+  await disableNetwork(dbB)
+  const queued = assertFails(setDoc(doc(dbB, path), entry))
+  try { await setDoc(marker, policy) } finally { await enableNetwork(dbB) }
+  await queued
+  const ref = doc(dbA, path)
+  const sealed = await encryptNote(key, 'alice', entry.sessionId, entry.puff, entry.event)
+  await setDoc(ref, { ...entry, event: sealed })
+  const badEnvelopes = [
+    { ...sealed.sealed, v: 2 }, { ...sealed.sealed, keyId: '0'.repeat(64) },
+    { ...sealed.sealed, iv: 'bad' }, { ...sealed.sealed, data: 'AAAA' },
+    { ...sealed.sealed, data: '?'.repeat(24) }, { ...sealed.sealed, data: 'A'.repeat(23) + '=' },
+    { ...sealed.sealed, text: 'extra' },
+  ]
+  for (const envelope of badEnvelopes) await assertFails(setDoc(ref, { ...entry, event: { ...sealed, sealed: envelope } }))
+  for (const event of [entry.event, { ...sealed, text: 'extra' }, { ...sealed, groupId: 123 },
+    { ...entry.event, kind: 'mood', emoji: '🙂', label: 'Calm' }]) await assertFails(setDoc(ref, { ...entry, event }))
+  await assertFails(setDoc(ref, { ...entry, event: sealed, text: 'extra' }))
+  const other = authenticated('bob')
+  const foreignRef = doc(other, path)
+  await assertFails(getDoc(foreignRef))
+  await assertFails(setDoc(foreignRef, { ...entry, event: sealed }))
+  await b.addEvent('session-a', 1, { id: 'mood', kind: 'mood', at: 1100, emoji: '🙂', label: 'Calm' })
+  await b.removeEvent('session-a', 1, 'old-client')
+  assert.deepEqual((await getDoc(ref)).data(), { sessionId: 'session-a', puff: 1, deleted: true })
+})
+
+test('history migration encrypts retained notes across pages, strips old tombstones and preserves mood and session data', async () => {
+  const id = 'past/🍃'
+  await a.start(session(id))
+  const legacy = { ...note('z-legacy'), groupId: 'group', text: 'private 🌱 text' }
+  await a.addEvent(id, 1, legacy)
+  await a.finish(id, 1, 2000)
+  const events = collection(dbA, 'users/alice/events')
+  const legacyRef = doc(events, recordId(id, 1, legacy.id))
+  const deadRef = doc(events, recordId(id, 1, 'deleted'))
+  const orphanRef = doc(events, recordId('removed', 1, 'old'))
+  const discardedRef = doc(events, recordId(id, 2, 'old'))
+  const parentRef = doc(dbA, 'users/alice/sessions', recordId(id))
+  const puffRef = doc(dbA, 'users/alice/puffs', recordId(id, 1))
+  const mood = { id: 'mood', kind: 'mood', at: 1100, emoji: '🙂', label: 'Fine' }
+  const moodRecord = { sessionId: id, sessionKey: recordId(id), puff: 1, event: mood, deleted: false }
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    batch.set(doc(db, legacyRef.path), { sessionId: id, puff: 1, deleted: false, event: legacy })
+    batch.set(doc(db, deadRef.path), { sessionId: id, puff: 1, deleted: true, event: note('old tombstone payload') })
+    batch.set(doc(db, orphanRef.path), { sessionId: 'removed', puff: 1, deleted: false, event: note('orphan') })
+    batch.set(doc(db, discardedRef.path), { sessionId: id, puff: 2, deleted: false, event: note('discarded') })
+    batch.update(doc(db, parentRef.path), { lastPuff: 2, puffNumbers: [1] })
+    // Older notes without sessionKey and a second page beyond these mood events.
+    for (let i = 0; i < 204; i++) {
+      const event = { ...mood, id: 'mood-' + i }
+      batch.set(doc(db, events.path, recordId(id, 1, event.id)), { ...moodRecord, event })
+    }
+    await batch.commit()
+  })
+  const parentBefore = (await getDoc(parentRef)).data()
+  const puffBefore = (await getDoc(puffRef)).data()
+  const moodsBefore = (await getDocs(events)).docs.filter(row => row.get('event.kind') === 'mood').map(row => row.data())
+  const { key, salt } = await passwordSetup()
+  await Promise.all([enablePasswordEncryption(dbA, 'alice', key, salt), enablePasswordEncryption(dbB, 'alice', key, salt)])
+  const encrypted = (await getDoc(legacyRef)).data()!
+  assert.equal(encrypted.sessionKey, recordId(id))
+  assert.equal('text' in encrypted.event, false)
+  assert.deepEqual(await decryptNote(key, 'alice', id, 1, encrypted.event), legacy)
+  assert.deepEqual((await getDoc(deadRef)).data(), { sessionId: id, puff: 1, deleted: true })
+  assert.equal((await getDoc(orphanRef)).exists(), false)
+  assert.equal((await getDoc(discardedRef)).exists(), false)
+  assert.deepEqual((await getDoc(parentRef)).data(), parentBefore)
+  assert.deepEqual((await getDoc(puffRef)).data(), puffBefore)
+  assert.deepEqual((await getDocs(events)).docs.filter(row => row.get('event.kind') === 'mood').map(row => row.data()), moodsBefore)
+  await migrateEncryptedNotes(dbA, 'alice', key)
+  assert.deepEqual((await getDoc(legacyRef)).data(), encrypted)
+})
+
+test('a failed history migration keeps its policy and can retry a repaired note', async () => {
+  const id = 'session-a'
+  await a.start(session(id))
+  const ref = doc(dbA, 'users/alice/events', recordId(id, 1, 'damaged'))
+  const record = { sessionId: id, sessionKey: recordId(id), puff: 1, deleted: false }
+  const damaged = { ...note('damaged'), text: null }
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    await setDoc(doc(db, ref.path), { ...record, event: damaged })
+  })
+  const { key, salt } = await passwordSetup()
+  let registered = false
+  await assert.rejects(enablePasswordEncryption(dbA, 'alice', key, salt, async () => {
+    const policy = (await getDoc(doc(dbB, 'users/alice/security/notes'))).data()
+    registered = policy?.keyId === key.keyId && policy.salt === salt
+  }), /could not be encrypted/i)
+  assert.equal(registered, true, 'the browser can remember the confirmed key before migration finishes')
+  assert.deepEqual((await getDoc(ref)).get('event'), damaged)
+  const policy = doc(dbB, 'users/alice/security/notes')
+  assert.equal((await getDoc(policy)).get('status'), 'migrating')
+  const restored = await encryptNote(key, 'alice', id, 1, note('damaged'))
+  await setDoc(ref, { ...record, event: restored })
+  await migrateEncryptedNotes(dbB, 'alice', key)
+  assert.equal((await getDoc(policy)).get('status'), 'ready')
+  assert.deepEqual((await getDoc(ref)).get('event'), restored)
+})
+
+test('rules accept a full-size encrypted journal note', async () => {
+  const id = 'session-a'
+  await a.start(session(id))
+  const { key, salt } = await passwordSetup()
+  await enablePasswordEncryption(dbA, 'alice', key, salt)
+  const max = { ...note('max'), text: '葉'.repeat(256 * 1024) }
+  const encrypted = await encryptNote(key, 'alice', id, 1, max)
+  const ref = doc(dbA, 'users/alice/events', recordId(id, 1, max.id))
+  await setDoc(ref, { sessionId: id, sessionKey: recordId(id), puff: 1, deleted: false, event: encrypted })
+  assert.deepEqual(await decryptNote(key, 'alice', id, 1, (await getDoc(ref)).get('event')), max)
+})
 
 function watchScope(t: TestContext, scope: 'active' | { sessionId: string; localActive?: boolean }) {
   const changes = new EventEmitter()
@@ -310,7 +525,7 @@ test('custom strain lookup reads only custom session documents and returns finis
   // even when the caller would ultimately discard those documents.
   const restricted = await initializeTestEnvironment({
     projectId: 'demo-puff-tracker-custom-strains',
-    firestore: { host: '127.0.0.1', port: 8080, rules: `
+    firestore: { ...emulator, rules: `
       rules_version = '2';
       service cloud.firestore {
         match /databases/{database}/documents/users/{uid}/sessions/{id} {
@@ -895,7 +1110,7 @@ test('the old production rules reproduce the phone failure; updating rules and r
     .replace(/^.*&& \(!\('puffNumbers'.*\r?\n/m, '')
   assert.notEqual(oldRules, currentRules)
   const projectId = 'demo-puff-tracker-phone-recovery'
-  let oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: oldRules, host: '127.0.0.1', port: 8080 } })
+  let oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: oldRules, ...emulator } })
   const storage = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     get length() { return storage.size },
@@ -920,7 +1135,7 @@ test('the old production rules reproduce the phone failure; updating rules and r
     assert.equal(deviceCopies('alice')[0].data?.sessions.length, 2)
     assert.equal((await denied.read()).sessions.length, 0)
     await oldEnv.cleanup()
-    oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: currentRules, host: '127.0.0.1', port: 8080 } })
+    oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: currentRules, ...emulator } })
     const repaired = new SessionRepository(oldEnv.authenticatedContext('alice').firestore() as unknown as Firestore, 'alice')
     const pending = deviceCopies('alice')[0]
     await migrateDevice(repaired, 'alice', pending)
