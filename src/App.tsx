@@ -14,6 +14,8 @@ import { AppLogo } from './components/AppLogo'
 import { emptyHistorySearch } from './historySearch'
 import type { Store } from './types'
 import { useNavigation } from './useNavigation'
+import { trackScreen, trackUsage, type UsageScreen } from './analytics'
+import { UsageConsentPrompt } from './components/UsageAnalytics'
 
 const AccountTracker = lazy(() => import('./cloud/AccountTracker'))
 
@@ -57,9 +59,12 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
       }
     }
   }, [view, store.sessions, live, busy, setView])
-  const resume = async (id: string) => {
-    const resumed = await actions.resumeSession(id)
-    if (resumed) setView({ name: 'session' })
+  const resume = (id: string) => {
+    const resumed = actions.resumeSession(id)
+    if (resumed) {
+      trackUsage('journal_resumed')
+      setView({ name: 'session' })
+    }
     return resumed
   }
   const history = () => <HistoryScreen store={store}
@@ -69,7 +74,10 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
     }}
     strain={view.name === 'history' ? view.strain : undefined}
     onStrainChange={strain => setView({ name: 'history', strain })}
-    search={historySearch} onSearchChange={setHistorySearch}
+    search={historySearch} onSearchChange={next => {
+      if (!historySearch.query.trim() && next.query.trim()) trackUsage('history_searched')
+      setHistorySearch(next)
+    }}
     onOpenActive={() => setView({ name: 'session' })}
     onEdit={id => {
       setView({ name: 'detail', id })
@@ -77,8 +85,10 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
     }} />
 
   let content: JSX.Element
+  let screen: UsageScreen | null
   if (view.name === 'detail') {
     const session = store.sessions.find(s => s.id === view.id)
+    screen = session ? 'detail' : null
     content = session ? (
       <SessionDetail
         key={session.id}
@@ -102,10 +112,13 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
       history()
     )
   } else if (view.name === 'settings') {
+    screen = 'settings'
     content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery} busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} />
   } else if (view.name === 'history') {
+    screen = view.tab === 'statistics' ? 'statistics' : 'history'
     content = history()
   } else if (live) {
+    screen = 'live'
     content = (
       <LiveScreen
         key={live.id}
@@ -117,17 +130,27 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         onNote={actions.addNote}
         onRemove={actions.removeEvent}
         onAnother={actions.anotherPuff}
-        onDone={async endedAt => {
-          const id = await actions.finishSession(endedAt)
-          if (id) setView({ name: 'detail', id, justFinished: true }, true)
+        onDone={endedAt => {
+          const id = actions.finishSession(endedAt)
+          if (id) {
+            trackUsage('journal_finished')
+            setView({ name: 'detail', id, justFinished: true }, true)
+          }
           return !!id
         }}
         onDiscardPuff={actions.discardPuff}
       />
     )
   } else {
-    content = <SetupScreen onStart={actions.startSession} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} />
+    screen = 'setup'
+    content = <SetupScreen onStart={input => {
+      if (actions.startSession(input)) trackUsage('journal_started')
+    }} sessions={store.sessions} userId={userId} rememberDraft={privacy.account?.trusted ?? true} />
   }
+
+  useEffect(() => {
+    if (!busy && screen) trackScreen(screen)
+  }, [busy, screen])
 
   const showActionbar = view.name === 'session' && !!live
 
@@ -166,6 +189,7 @@ export function Tracker({ store, actions, sync, busy, userId, recovery, privacy,
         </nav>
       </header>
       {sync}
+      {view.name !== 'settings' && <UsageConsentPrompt />}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
         <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings'} aria-busy={busy}>{content}</fieldset>
       </main>

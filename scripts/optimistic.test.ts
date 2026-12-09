@@ -22,6 +22,14 @@ function harness(store = initial()) {
   return { queue, actions, calls, errors, get visible() { return visible }, get pending() { return pending } }
 }
 
+test('only an accepted start counts as a new journal session', () => {
+  const h = harness({ version: 1, sessions: [], active: null })
+  const input = { date: '2026-09-28', strain: { name: 'Test', type: 'hybrid' as const }, grams: 1 }
+  assert.equal(h.actions.startSession(input), true)
+  assert.ok(h.visible.active)
+  assert.equal(h.actions.startSession(input), false)
+})
+
 test('rapid puff taps render immediately and save in order, preserving tap timestamps', async () => {
   const h = harness()
   h.actions.anotherPuff()

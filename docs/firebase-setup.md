@@ -8,7 +8,7 @@ To test the guest journal without connecting to Firebase, set
 ## Configure a project
 
 1. In the [Firebase console](https://console.firebase.google.com/), register
-   a web app. Puff Tracker does not use Google Analytics.
+   a web app. Sign-in and sync work independently of the optional usage analytics below.
 2. Enable Google sign-in under Authentication. Set the support email and
    authorize the deployed hostname. Enter only the hostname, without a port
    or project path. Authorize `localhost` only in development projects.
@@ -28,6 +28,46 @@ All `VITE_` values are public. Keep administrator credentials, service-account
 files and App Check debug tokens out of the bundle, repository and build logs.
 Use a dedicated origin for the journal. Other pages on the same hostname,
 scheme and port can access its browser storage even under different paths.
+
+## Enable usage analytics
+
+1. In Firebase **Project settings → Integrations**, enable Google Analytics for
+   the intended project. In the linked GA4 property, open **Admin → Data streams**
+   and select Puff Tracker’s web stream. Copy its public `G-` measurement ID.
+   Use a separate stream for staging. [Firebase Analytics setup](https://firebase.google.com/docs/analytics/web/get-started) · [Find the measurement ID](https://support.google.com/analytics/answer/12270356)
+2. Before deploying, switch **Enhanced measurement** off for that stream. This
+   keeps Google’s automatic form, search, outbound-link and history tracking
+   from collecting extra data. Keep **User-provided data collection** off for
+   both the property and the Google tag. Leave Google signals and ads
+   personalization disabled and keep the property unlinked from advertising
+   destinations. [Enhanced measurement](https://support.google.com/analytics/answer/9216061) · [User-provided data settings](https://support.google.com/analytics/answer/14077171) · [Google signals and ad personalization](https://support.google.com/analytics/answer/9445345)
+3. Set `VITE_FIREBASE_MEASUREMENT_ID` in the repository’s **Settings → Secrets
+   and variables → Actions → Variables** and rerun the Pages workflow. For a
+   local test, use the staging ID in `.env.local` and restart Vite. Leaving
+   the ID empty or setting `VITE_FIREBASE_DISABLED=true` disables analytics
+   for that build.
+4. Open the staging build in a fresh browser profile. Choose **Allow analytics**,
+   visit History and Statistics, and start and finish a test journal entry.
+   In GA4 **Reports → Realtime**, check the event counts and page titles.
+   Under **Settings → Usage analytics**, turn sharing off, then switch screens.
+   In the browser’s Network panel, confirm that subsequent actions generate no
+   new GA collection requests. [Realtime reports](https://support.google.com/analytics/answer/9271392)
+
+In **Reports → Engagement → Events**, choose a date range to see how often
+people started, finished or resumed a journal session (`journal_started`,
+`journal_finished`, `journal_resumed`) or used History search
+(`history_searched`). **Event count** measures occurrences and **Total users**
+counts distinct Analytics users who triggered each event. Use **Pages and
+screens** and group by page title to compare views of `setup`, `live`,
+`history`, `statistics`, `detail` and `settings`. GA’s own
+`session_start` means a visit to the app. A journal session starts when the
+app records `journal_started`. [Events report](https://support.google.com/analytics/answer/12926615) · [Pages and screens report](https://support.google.com/analytics/answer/12926732)
+
+Reports begin when people opt in on this release. They cover guests and
+signed-in users who allow analytics and whose browsers deliver events. One
+person using multiple browsers or clearing cookies can count more than once.
+The app sends fixed screen and action names to GA4 and keeps journal contents,
+search text and Firebase account identifiers out of the events.
 
 ## Roll out rules and the web app together
 

@@ -131,6 +131,7 @@ export function useStore() {
 
     return {
       startSession(input: StartInput) {
+        if (ref.current.active) return false
         const now = Date.now()
         const session: Session = {
           id: uid(),
@@ -141,6 +142,7 @@ export function useStore() {
           puffs: [{ n: 1, startedAt: now, events: [] }],
         }
         setStore(s => ({ ...s, active: session }))
+        return true
       },
 
       addMood(emoji: string, label: string, groupId?: string) {

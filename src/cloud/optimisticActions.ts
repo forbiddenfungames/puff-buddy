@@ -30,11 +30,12 @@ export function optimisticActions(repository: SessionRepository, queue: Optimist
   }
   return {
     startSession(input: StartInput) {
-      if (queue.store.active || !allowed(true)) return
+      if (queue.store.active || !allowed(true)) return false
       const now = Date.now()
       const session: Session = { ...input, id: uid(), startedAt: now, puffs: [{ n: 1, startedAt: now, events: [] }] }
       queue.enqueue({ apply: store => ({ ...store, active: session }),
         confirmed: store => store.active?.id === session.id, save: () => repository.start(session) })
+      return true
     },
     addMood(emoji: string, label: string, groupId?: string) {
       const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) }
