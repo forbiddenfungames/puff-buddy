@@ -7,7 +7,7 @@ import { readPolicySnapshot } from '../src/cloud/useNoteEncryptionPolicy'
 
 const noop = async () => {}
 const email = 'owner@example.com'
-const actions = { email, onEnable: noop, onRemember: noop, onLock: noop }
+const actions = { email, onEnable: noop, onRemember: noop, onLock: noop, onDisable: noop }
 
 function credentialForm(html: string) {
   assert.match(html, /<form[^>]*method="post"/i)
@@ -60,14 +60,34 @@ test('an unlocked journal can trust its browser later and identifies how to remo
   assert.doesNotMatch(remembered, />Trust this browser after sign-out<\/button>|recovery key/i)
 })
 
+test('only an unlocked encrypted journal offers a separate confirmation to decrypt synced notes', () => {
+  const enabled = renderToStaticMarkup(<EncryptionSetting enabled busy={false} remembered {...actions} />)
+  assert.match(enabled, /aria-haspopup="dialog"[^>]*>Turn off encryption<\/button>/)
+  const dialog = enabled.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/)?.[0]
+  assert.ok(dialog)
+  assert.doesNotMatch(dialog, /<dialog[^>]*\bopen\b|type="password"/)
+  assert.match(dialog, /existing and future (synced )?notes/i)
+  assert.match(dialog, /authorized (Firebase )?administrators/i)
+  assert.match(dialog, /Google sign-in/i)
+  assert.match(dialog, /confirm.*Google/i)
+  assert.match(dialog, />Cancel<\/button>/)
+  assert.match(dialog, />Decrypt synced notes<\/button>/)
+  const setup = renderToStaticMarkup(<EncryptionSetting enabled={false} busy={false} remembered={false} {...actions} />)
+  assert.doesNotMatch(setup, />Turn off encryption<\/button>|permanent for this account/i)
+})
+
 test('empty cache and malformed encryption settings never authorize a plaintext journal', () => {
   const policy = { version: 2 as const, salt: 'AAAAAAAAAAAAAAAAAAAAAA==', keyId: 'a'.repeat(64), status: 'ready' as const }
+  const off = { version: 2, status: 'off', keyId: policy.keyId }
   assert.equal(readPolicySnapshot(undefined, true, undefined), undefined)
   assert.deepEqual(readPolicySnapshot(undefined, true, policy), policy)
   assert.equal(readPolicySnapshot(undefined, true, null), undefined)
   assert.equal(readPolicySnapshot(undefined, true, null, false), null)
   assert.equal(readPolicySnapshot(undefined, false, undefined), null)
   assert.deepEqual(readPolicySnapshot(policy, false, null), policy)
+  assert.deepEqual(readPolicySnapshot(off, true, policy), policy)
+  assert.equal(readPolicySnapshot(off, true, null), undefined)
+  assert.equal(readPolicySnapshot(off, false, policy), null)
   assert.throws(() => readPolicySnapshot({ ...policy, version: 1 }, false, null))
   assert.throws(() => readPolicySnapshot({ ...policy, status: 'off' }, false, null))
 })

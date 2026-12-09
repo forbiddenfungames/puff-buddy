@@ -30,16 +30,28 @@ service cloud.firestore {
         && p.version is int && p.version == 2
         && p.keyId is string && p.keyId.matches('[0-9a-f]{64}')
         && p.salt is string && p.salt.matches('[A-Za-z0-9+/]{21}[AQgw]==')
-        && p.status in ['migrating', 'ready'];
+        && p.status in ['migrating', 'ready', 'decrypting'];
+    }
+    function disabledNotePolicy(p) {
+      return p.get('status', '') == 'off' && p.keys().hasOnly(['version', 'keyId', 'status'])
+        && p.version is int && p.version == 2 && p.keyId is string && p.keyId.matches('[0-9a-f]{64}');
+    }
+    function allowedNotePolicyChange(old, next) {
+      return disabledNotePolicy(old)
+        ? validNotePolicy(next) && next.status == 'migrating' && next.keyId != old.keyId
+        : validNotePolicy(old) && (
+            disabledNotePolicy(next) ? old.status == 'decrypting' && next.keyId == old.keyId
+            : validNotePolicy(next) && next.keyId == old.keyId && next.salt == old.salt && (
+                old.status == next.status
+                || (old.status == 'migrating' && next.status == 'ready')
+                || (old.status == 'ready' && next.status == 'decrypting'
+                  && recentlyAuthenticated() && request.auth.token.firebase.sign_in_provider == 'google.com')));
     }
     match /users/{userId}/security/notes {
       allow get: if owner(userId);
       allow create: if writable(userId) && validNotePolicy(request.resource.data)
         && request.resource.data.status == 'migrating';
-      allow update: if writable(userId) && validNotePolicy(resource.data) && validNotePolicy(request.resource.data)
-        && request.resource.data.keyId == resource.data.keyId
-        && request.resource.data.salt == resource.data.salt
-        && (resource.data.status == 'migrating' || request.resource.data.status == 'ready');
+      allow update: if writable(userId) && allowedNotePolicyChange(resource.data, request.resource.data);
       allow delete: if owner(userId) && erased(userId);
     }
     function liveSession(s) {
@@ -82,9 +94,8 @@ service cloud.firestore {
         && (request.resource.data.endedAt == null || request.resource.data.endedAt is number)
         && retained(userId, request.resource.data.sessionKey, request.resource.data.sessionId, request.resource.data.n);
     }
-    function validSealed(s, policy) {
-      let p = getAfter(policy).data;
-      return validNotePolicy(p) && s is map && s.keys().hasOnly(['v', 'keyId', 'iv', 'data'])
+    function validSealed(s, p) {
+      return s is map && s.keys().hasOnly(['v', 'keyId', 'iv', 'data'])
         && s.v is int && s.v == 1 && s.keyId is string && s.keyId == p.keyId
         && s.iv is string && s.iv.matches('[A-Za-z0-9+/]{16}')
         && s.data is string && s.data.size() >= 24
@@ -92,19 +103,30 @@ service cloud.firestore {
         // Accept canonical padded base64 for 0, 2 or 4 bytes modulo 6.
         && s.data.matches('([A-Za-z0-9+/]{8})*([A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|[A-Za-z0-9+/]{5}[AQgw]==)?');
     }
+    function convertsExistingNote(e, p) {
+      return resource != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['event', 'decryptedFromIv'])
+        && resource.data.event.kind == 'note' && validSealed(resource.data.event.sealed, p)
+        // An ordinary queued plaintext edit never identifies the ciphertext it replaced.
+        && request.resource.data.decryptedFromIv == resource.data.event.sealed.iv
+        && e.diff(resource.data.event).affectedKeys().hasOnly(['sealed', 'text']);
+    }
     function validNote(userId, e) {
       let policy = /databases/$(database)/documents/users/$(userId)/security/notes;
-      // Check the post-commit policy so a queued plaintext note cannot land
-      // after enrollment, even if a single batch also creates the marker.
-      return existsAfter(policy)
-        ? e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'sealed']) && validSealed(e.sealed, policy)
-        : e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'text']) && e.text is string;
+      let p = existsAfter(policy) ? getAfter(policy).data : null;
+      let plain = e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'text']) && e.text is string;
+      let conversion = 'decryptedFromIv' in request.resource.data;
+      // Check the post-commit state even when the policy changes in the same batch.
+      return p == null || disabledNotePolicy(p) ? plain && !conversion
+        : validNotePolicy(p) && (p.status == 'decrypting' ? plain && conversion && convertsExistingNote(e, p)
+          : !conversion && e.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'sealed']) && validSealed(e.sealed, p));
     }
     function liveEvent(userId, e) {
-      return e.keys().hasOnly(['sessionId', 'sessionKey', 'puff', 'event', 'deleted'])
+      return e.keys().hasOnly(['sessionId', 'sessionKey', 'puff', 'event', 'deleted', 'decryptedFromIv'])
         && e.deleted == false && e.event is map && e.event.id is string
         && e.event.at is number && (!('groupId' in e.event) || e.event.groupId is string)
-        && ((e.event.kind == 'mood' && e.event.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'label', 'emoji'])
+        && ((e.event.kind == 'mood' && !('decryptedFromIv' in e)
+              && e.event.keys().hasOnly(['id', 'at', 'kind', 'groupId', 'label', 'emoji'])
               && e.event.label is string && e.event.emoji is string)
           || (e.event.kind == 'note' && validNote(userId, e.event)))
         && retained(userId, e.sessionKey, e.sessionId, e.puff);

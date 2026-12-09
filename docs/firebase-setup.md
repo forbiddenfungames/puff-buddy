@@ -100,6 +100,15 @@ imports contain only ciphertext in Firestore. Test an incorrect password and
 an interrupted migration. An unrecognized policy blocks setup and migration
 and preserves the account's existing records.
 
+To test turning encryption off, choose **Turn off encryption** in an unlocked
+journal and verify the account with Google. The policy changes from `ready`
+to `decrypting` while the browser converts existing notes. Use **Continue
+turning off encryption** if the operation is interrupted. Verify the policy
+reaches `off`, the notes retain their text, and a fresh browser opens the
+journal after Google sign-in. Test enabling encryption again with a new
+journal password. Earlier app versions may need a reload to read these
+policy states.
+
 1. Run `npm ci`, `npm test`, `npm run test:sync` and `npm run build`. The
    integration suite uses a demo project and the local Firestore emulator.
    Use Java 21 or later and leave port 8080 available.
