@@ -41,12 +41,12 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
       <p className="data-copy">{account
         ? <>Signed in as <strong>{account.email}</strong>. This browser saves loaded sessions for offline use. Copies can remain after sign-out. Choose <strong>Forget this device</strong> to clear them.</>
         : 'Guest sessions and unfinished strain searches are saved in this browser. Anyone using this browser profile can see them.'}</p>
-      {options.encryption ?? (!account && <div className="data-group encryption-setting"><h3>Encrypt data</h3>
+      {options.encryption ?? (!account && <div className="data-group guest-encryption"><h3>Note encryption</h3>
         <p className="data-copy">Sign in from Account to protect synced note text with a journal password.</p></div>)}
       <details className="privacy-notice">
         <summary>How Puff Buddy uses your data</summary>
         <p>Signing in with Google links your Puff Buddy account to your identity. New signed-in sessions, including times, strains, amounts, moods and notes, sync to Google Firebase. Guest history moves only when you choose to upload it.</p>
-        <p>Access rules limit each account to its own records. Project administrators can read journal fields stored in Firebase. With Encrypt data enabled, the browser encrypts note text before syncing and unlocks it with your journal password. App Check may use Google reCAPTCHA Enterprise to protect sync.</p>
+        <p>Access rules limit each account to its own records. Project administrators can read journal fields stored in Firebase. With note encryption enabled, the browser encrypts note text before syncing and unlocks it with your journal password. App Check may use Google reCAPTCHA Enterprise to protect sync.</p>
         <p>Deleted content is erased from the live database. Record IDs prevent old imports from restoring it. Account deletion keeps only a user ID marker to block writes from old logins. Failed uploads and older recovery copies can remain in this browser.</p>
         <p>Exported files and clipboard copies are unencrypted. Session sharing includes times and strain names, with notes off by default. Opening a Leafly link sends the strain or custom search to Leafly.</p>
       </details>

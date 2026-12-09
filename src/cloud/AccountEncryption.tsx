@@ -13,7 +13,7 @@ import type { AuthState } from './useAuth'
 
 const progress = {
   encrypt: 'Encrypting your notes…', decrypt: 'Turning off encryption…', unlock: 'Unlocking your notes…',
-  lock: 'Locking this tab…', trust: 'Trusting this browser…',
+  lock: 'Locking this tab…',
 }
 
 export function AccountEncryption({ auth, children }: {
@@ -70,10 +70,17 @@ export function AccountEncryption({ auth, children }: {
     catch (e) { setError(syncError(e)) }
     finally { inFlight.current = false; setWorking(null) }
   }, [])
+  const setBrowserTrust = async (candidate: NoteKey, remember: boolean) => {
+    try {
+      if (remember) await rememberNoteKey(uid, candidate)
+      else await forgetNoteKey(uid, candidate.keyId)
+      setRememberedKeyId(remember ? candidate.keyId : undefined)
+    } catch { throw new Error('This browser could not save your trust preference.') }
+  }
   const keep = async (candidate: NoteKey, remember: boolean) => {
     setKey(candidate)
     if (remember) {
-      try { await rememberNoteKey(uid, candidate); setRememberedKeyId(candidate.keyId) }
+      try { await setBrowserTrust(candidate, true) }
       catch { setError('Your notes are unlocked for this visit. This browser could not save your trust preference.') }
     }
   }
@@ -89,28 +96,38 @@ export function AccountEncryption({ auth, children }: {
       await keep(candidate, remember)
     })
   })
-  const unlock = (password: string, remember: boolean) => run('unlock', async () => {
+  const keyFromPassword = async (password: string) => {
     if (!policy) throw new Error('Could not verify the encryption settings for this journal.')
     const candidate = await deriveNoteKey(uid, password, policy.salt)
-    if (candidate.keyId !== policy.keyId) throw new Error('Incorrect notes password. Please try again.')
-    await keep(candidate, remember)
+    if (candidate.keyId !== policy.keyId) throw new Error('Incorrect journal password. Please try again.')
+    return candidate
+  }
+  const unlock = (password: string, remember: boolean) => run('unlock', async () => {
+    await keep(await keyFromPassword(password), remember)
   })
   const lock = () => run('lock', async () => {
     setKey(undefined)
     setRememberedKeyId(undefined)
-    try { await forgetNoteKey(uid) }
+    try { await forgetNoteKey(uid, keyId) }
     catch { throw new Error('This tab is locked. Clear the site’s data to remove trust from this browser.') }
   })
 
   const matched = key && key.keyId === keyId ? key : undefined
-  const disable = () => run('decrypt', async () => {
+  const remembered = !!matched && rememberedKeyId === matched.keyId
+  const disable = (remember?: boolean) => run('decrypt', async () => {
     if (!matched || (policy?.status !== 'ready' && policy?.status !== 'decrypting')) {
       throw new Error('Unlock this journal before turning off encryption.')
     }
     if (!navigator.onLine) throw new Error('Connect to the internet to turn off encryption.')
     if (policy.status === 'ready') await auth.confirmAccount()
     await waitForPendingWrites(db)
-    await disablePasswordEncryption(db, uid, matched)
+    await disablePasswordEncryption(db, uid, matched, async () => {
+      if (remember === undefined || remember === remembered) return
+      // Local storage can be unavailable after the cloud transition has started.
+      // Finishing decryption retires the trusted key on every device.
+      try { await setBrowserTrust(matched, remember) }
+      catch { setError('This browser could not save your trust preference during decryption.') }
+    })
     setFinishedDecryption(matched.keyId)
   })
   useEffect(() => {
@@ -128,12 +145,14 @@ export function AccountEncryption({ auth, children }: {
 
   const awaitingOff = !!matched && finishedDecryption === matched.keyId
   if (!working && !policyError && !awaitingOff && ((policy === null && !key) || (policy?.status === 'ready' && matched))) {
-    const rememberCurrent = () => run('trust', async () => {
-      if (matched) await keep(matched, true)
-    })
     return <>{error && <p className="sync-error" role="alert">{error}</p>}
-      {children(matched, busy => <EncryptionSetting enabled={!!policy} busy={busy} remembered={!!matched && rememberedKeyId === matched.keyId} email={email}
-        onEnable={enable} onDisable={disable} onRemember={rememberCurrent} onLock={lock} />)}</>
+      {children(matched, busy => <EncryptionSetting enabled={!!policy} busy={busy} remembered={remembered} email={email}
+        onEnable={enable} onDisable={disable} onLock={lock}
+        onVerifyPassword={async password => { await keyFromPassword(password) }}
+        onSetTrust={async remember => {
+          if (!matched) throw new Error('Unlock your journal to update browser trust.')
+          await setBrowserTrust(matched, remember)
+        }} />)}</>
   }
 
   const loadingKey = keyId && !matched && checked !== keyId
@@ -146,7 +165,7 @@ export function AccountEncryption({ auth, children }: {
       : !matched ? <UnlockNotes email={email} busy={auth.busy || !!working} onUnlock={unlock} />
       : policy?.status === 'decrypting' ? <><h1>Finish turning off encryption</h1>
         <p className="data-copy">Decryption has started. You can finish it here with this journal unlocked.</p>
-        <TurnOffEncryption email={email} busy={auth.busy} onConfirm={disable} resume /></>
+        <TurnOffEncryption email={email} busy={auth.busy} onConfirm={disable} /></>
       : !error && navigator.onLine ? <p role="status">{progress.encrypt} Keep this tab open.</p>
       : <><h1>Finish encrypting your notes</h1><p className="data-copy">Some earlier notes may still be readable in the cloud. Reconnect and resume encryption.</p>
         <button className="btn btn-primary btn-sm" onClick={() => void run('encrypt', () => migrateEncryptedNotes(db, uid, matched))}>Resume encryption</button></>}

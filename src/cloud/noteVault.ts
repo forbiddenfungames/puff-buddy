@@ -159,7 +159,9 @@ export async function migrateEncryptedNotes(db: Firestore, uid: string, key: Not
   if (pending) await migrateJournal(db, uid, key, marker, 'migrating')
 }
 
-export async function disablePasswordEncryption(db: Firestore, uid: string, key: NoteKey): Promise<void> {
+export async function disablePasswordEncryption(
+  db: Firestore, uid: string, key: NoteKey, onStarted?: () => Promise<void>,
+): Promise<void> {
   const marker = doc(db, 'users', uid, 'security', 'notes')
   const pending = await runTransaction(db, async tx => {
     const data = (await tx.get(marker)).data()
@@ -169,7 +171,10 @@ export async function disablePasswordEncryption(db: Firestore, uid: string, key:
     if (policy.status === 'ready') tx.update(marker, { status: 'decrypting' })
     return true
   })
-  if (pending) await migrateJournal(db, uid, key, marker, 'decrypting')
+  if (pending) {
+    await onStarted?.()
+    await migrateJournal(db, uid, key, marker, 'decrypting')
+  }
 }
 
 async function migrateJournal(db: Firestore, uid: string, key: NoteKey, marker: DocumentReference, phase: Migration) {
