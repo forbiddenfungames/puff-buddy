@@ -25,7 +25,7 @@ export function exportJSON(store: Store): string {
     exportedAt: new Date().toISOString(),
     sessions: store.sessions,
     active: store.active,
-  }, (key, value) => key === 'lifecycleRevision' ? undefined : value)
+  }, (key, value: unknown) => key === 'lifecycleRevision' ? undefined : value)
 }
 
 function onlyFields(value: unknown, keys: string[]) {

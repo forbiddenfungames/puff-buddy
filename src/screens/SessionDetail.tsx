@@ -124,7 +124,7 @@ export function SessionDetail({
       {!editing && <div className="detail-row">
         <span>{puffs} {puffs === 1 ? 'puff' : 'puffs'}</span>
         <div className="detail-copy">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={copySession}>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={() => void copySession()}>
             Copy as text
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={working} onClick={onEdit}>Edit session</button>

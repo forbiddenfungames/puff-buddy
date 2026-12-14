@@ -16,11 +16,13 @@ export function loadSetupDraft(userId?: string): SetupDraft {
   try {
     const raw = localStorage.getItem(draftKey(userId))
     if (!raw) return empty
-    const { grams, strain, query } = JSON.parse(raw)
+    const { grams, strain, query } = JSON.parse(raw) as {
+      grams?: unknown; strain?: { name?: unknown; type?: unknown } | null; query?: unknown
+    }
     return {
       grams: typeof grams === 'string' ? grams : '',
       strain: typeof strain?.name === 'string' && strain.name.trim() &&
-        Object.prototype.hasOwnProperty.call(TYPE_LABEL, strain.type) ? strain : null,
+        Object.prototype.hasOwnProperty.call(TYPE_LABEL, strain.type as PropertyKey) ? strain as SessionStrain : null,
       query: typeof query === 'string' ? query : null,
     }
   } catch {

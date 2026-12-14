@@ -6,7 +6,7 @@ or use Google sign-in to sync across devices.
 
 ## Run locally
 
-Use Node.js 22.12 or newer.
+Use Node.js 22.13 or newer.
 
 Google sign-in is available locally and in production. By default, the app uses
 the public Firebase project in `src/cloud/project.ts`. To test with a separate
@@ -18,10 +18,11 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. Run `npm test` for unit and rendering tests and
-`npm run test:sync` for integration and security tests against the local
-Firestore emulator. The emulator requires Java 21 or later.
-`npm run build` writes the static site to `dist/`.
+Open the URL Vite prints. Run `npm test` for unit, rendering and interaction
+tests and `npm run test:sync` for integration and security tests against the
+local Firestore emulator. The emulator requires Java 21 or later.
+`npm run lint` and `npm run typecheck` check the app, its tests and the build
+tools. `npm run build` typechecks, then writes the static site to `dist/`.
 
 ## What stays on this device
 
@@ -127,7 +128,8 @@ to update the public site and the name users see during Google sign-in.
 
 In the repository's **Settings → Pages**, choose **GitHub Actions** as the
 source. The [deployment workflow](.github/workflows/deploy.yml) runs on pushes
-to `main` and manual dispatch. The workflow sets `BASE_PATH` to `./` so one
+to `main` and manual dispatch. The [CI workflow](.github/workflows/ci.yml) runs
+the same checks on other branches. The deployment sets `BASE_PATH` to `./` so one
 build works at both `/puff-tracker/` and the root of a custom domain.
 
 Give the journal a dedicated hostname to keep other projects from accessing
@@ -283,3 +285,7 @@ Strains that aren't in the list can be typed in as custom names.
 
 The app uses Vite, React and TypeScript. Styles live in `src/styles.css`.
 Mood vocabulary lives in `src/moods.ts` if you want to change the emojis.
+
+Tests live in `tests/`. Those in `tests/dom/` drive the interface in a simulated
+browser, and `tests/emulator/` needs the Firestore emulator. Build tools live
+in `tools/` and the offline service worker in `src/sw/`.

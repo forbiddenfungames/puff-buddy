@@ -53,7 +53,7 @@ export function parseView(hash: string): View {
 }
 
 function currentEntry(browser: Browser): Entry | undefined {
-  const entry = browser.history.state?.puffTracker as Entry | undefined
+  const entry = (browser.history.state as { puffTracker?: Entry } | null)?.puffTracker
   return entry?.path === browser.location.hash && Array.isArray(entry.parents) && entry.parents.every(path => typeof path === 'string') ? entry : undefined
 }
 

@@ -51,11 +51,13 @@ export function StrainPicker({
   useEffect(() => {
     if (!selectedName) return
     let alive = true
-    const load = () => loadStrainDetails(selectedName).then(
-      row => { if (alive) setDetails(row) },
-      () => { /* The saved name and type still work offline. */ },
-    )
-    void load()
+    const load = () => {
+      void loadStrainDetails(selectedName).then(
+        row => { if (alive) setDetails(row) },
+        () => { /* The saved name and type still work offline. */ },
+      )
+    }
+    load()
     window.addEventListener('online', load)
     return () => { alive = false; window.removeEventListener('online', load) }
   }, [selectedName])

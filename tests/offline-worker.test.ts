@@ -9,7 +9,7 @@ test('only the app shell and published static files use the offline cache', asyn
   const matches: string[] = []
   let storageAvailable = true
   const network: Request[] = []
-  const worker = readFileSync(new URL('./offline-worker.js', import.meta.url), 'utf8')
+  const worker = readFileSync(new URL('../src/sw/offline-worker.js', import.meta.url), 'utf8')
   runInNewContext(worker, {
     offlineBuild: { revision: 'test', shell: ['index.html', 'assets/main.js'], optional: ['assets/a.js'] },
     self: { registration: { scope }, addEventListener: (type: string, handler: (event: unknown) => void) => listeners.set(type, handler) },

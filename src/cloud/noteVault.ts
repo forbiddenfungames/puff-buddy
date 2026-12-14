@@ -28,7 +28,7 @@ export function isDisabledNotePolicy(data: unknown): data is DisabledNotePolicy 
 
 export function parseNotePolicy(data: unknown): NotePolicy | null {
   if (data === undefined || isDisabledNotePolicy(data)) return null
-  const p = data as Partial<NotePolicy> | null
+  const p: Partial<NotePolicy> | null = data
   if (!p || Object.keys(p).length !== 4 || hasExtraFields(p, ['version', 'keyId', 'salt', 'status'])
     || p.version !== 2 || typeof p.keyId !== 'string'
     || !/^[0-9a-f]{64}$/.test(p.keyId) || !isNoteSalt(p.salt)

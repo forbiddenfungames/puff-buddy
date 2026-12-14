@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { HistoryEmotion } from '../src/historySearch'
 import { HistoryScreen } from '../src/screens/HistoryScreen'
@@ -187,7 +186,7 @@ test('saved and active card titles remain plain selectable text, including highl
 
 test('saved cards show mood totals, puff counts, Leafly and adjacent Share and Edit icons', () => {
   const html = history()
-  assert.match(html, /😄[^😌]*Happy[^😌]*×2/)
+  assert.match(html, /😄[^😌]*Happy[^😌]*×2/u)
   assert.match(html, /😴.*Sleepy/)
   assert.match(html, /2 puffs/)
   assert.doesNotMatch(html, /class="tally"|Resume session|Delete session|Delete permanently/)

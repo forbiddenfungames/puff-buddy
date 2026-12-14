@@ -1,7 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as device from '../src/useStore'
 import * as drafts from '../src/setupDraft'
@@ -80,7 +79,7 @@ test('the journal footer and overview link directly to the same policy on both h
     const link = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Privacy Policy<\/a>/i)
     assert.ok(link, 'Missing public Privacy Policy link')
     for (const base of ['/', '/puff-tracker/']) {
-      const location = new URL(link[1], 'https://example.test' + base + '#/session')
+      const location: URL = new URL(link[1], 'https://example.test' + base + '#/session')
       assert.equal(location.href, 'https://example.test' + base + 'privacy.html')
     }
     // Opening the policy must keep any pending journal changes in the current tab.

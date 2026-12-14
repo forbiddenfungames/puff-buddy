@@ -21,7 +21,7 @@ export const auth = initializeAuth(app, {
 
 // Only expose Auth after moving the previous build’s remembered login into
 // tab storage. The SDK removes its own previous entry during setPersistence.
-export async function useTabPersistence(client: typeof auth) {
+export async function applyTabPersistence(client: typeof auth) {
   await client.authStateReady()
   try { await setPersistence(client, browserSessionPersistence) }
   catch { await setPersistence(client, inMemoryPersistence) }

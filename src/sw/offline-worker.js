@@ -1,12 +1,14 @@
 // The build prepends offlineBuild with this release's static file names.
-const scope = self.registration.scope
+const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self))
+const scope = sw.registration.scope
 const prefix = 'puff-buddy-static:' + scope + ':'
 const cacheName = prefix + offlineBuild.revision
+/** @param {string} file */
 const absolute = file => new URL(file, scope).href
 const index = absolute('index.html')
 const files = new Set([...offlineBuild.shell, ...offlineBuild.optional].map(absolute))
 
-self.addEventListener('install', event => {
+sw.addEventListener('install', event => {
   const requests = offlineBuild.shell.map(file => new Request(absolute(file), {
     cache: 'reload', credentials: 'omit', redirect: 'error',
   }))
@@ -14,15 +16,15 @@ self.addEventListener('install', event => {
 })
 
 // Use the normal waiting phase so open tabs keep their matching shell and chunks.
-self.addEventListener('activate', event => {
+sw.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const old = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== cacheName)
     await Promise.all(old.map(key => caches.delete(key)))
-    await self.clients.claim()
+    await sw.clients.claim()
   })())
 })
 
-self.addEventListener('fetch', event => {
+sw.addEventListener('fetch', event => {
   const { request } = event
   if (request.method !== 'GET') return
   const url = new URL(request.url)

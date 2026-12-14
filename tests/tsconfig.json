@@ -1,0 +1,14 @@
+{
+  // The test scripts pass this file to tsx (--tsconfig). tsx applies a tsconfig
+  // only to files matched by "include", so src must stay listed: otherwise the
+  // components are compiled with the classic JSX transform and fail at runtime.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": [".", "../src"],
+  "exclude": ["../src/sw"]
+}

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { EventEmitter, on } from 'node:events'
 import { test, type TestContext } from 'node:test'
 import { collection, disableNetwork, doc, enableNetwork, getDocFromServer, getDocsFromCache, getDocsFromServer, query, waitForPendingWrites, where, type Firestore } from 'firebase/firestore'
-import { closeSession, exportJSON, parseImport } from '../src/dataio'
-import type { Session } from '../src/types'
-import { deriveNoteKey, generateNoteSalt } from '../src/cloud/noteCrypto'
-import { enablePasswordEncryption } from '../src/cloud/noteVault'
-import { SessionRepository, type CloudSnapshot, type JournalScope } from '../src/cloud/repository'
+import { closeSession, exportJSON, parseImport } from '../../src/dataio'
+import type { Session } from '../../src/types'
+import { deriveNoteKey, generateNoteSalt } from '../../src/cloud/noteCrypto'
+import { enablePasswordEncryption } from '../../src/cloud/noteVault'
+import { SessionRepository, type CloudSnapshot, type JournalScope } from '../../src/cloud/repository'
 
 const session = (id: string): Session => ({
   id, date: '2026-12-01', strain: { name: 'Test', type: 'hybrid' }, grams: 1,

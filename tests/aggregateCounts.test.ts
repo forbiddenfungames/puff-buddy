@@ -84,10 +84,11 @@ test('counts wait for the first visible activation and abandon documents hidden 
   doc.visibilityState = 'hidden'
   doc.prerendering = true
   f.counts.trackAppOpen()
-  assert.deepEqual(f.calls, [])
+  // deepEqual against [] would narrow f.calls to never[] for the assertion below.
+  assert.equal(f.calls.length, 0)
   doc.prerendering = false
   doc.dispatchEvent(new Event('prerenderingchange'))
-  assert.deepEqual(f.calls, [])
+  assert.equal(f.calls.length, 0)
   doc.visibilityState = 'visible'
   doc.dispatchEvent(new Event('visibilitychange'))
   doc.dispatchEvent(new Event('prerenderingchange'))
@@ -161,7 +162,8 @@ test('previous declines survive enabling GA4 and fresh page loads until aggregat
   f.analytics.setUsageConsent('allowed')
   const reopened = createAggregateCounts(endpoint, f.target)
   reopened.count('journal_resumed')
-  assert.deepEqual(f.calls, [])
+  // deepEqual against [] would narrow f.calls to never[] for the assertion below.
+  assert.equal(f.calls.length, 0)
   reopened.setAggregateEnabled(true)
   f.analytics.setUsageConsent('declined') // Settings GA controls preserve an explicit aggregate choice.
   reopened.count('journal_resumed')

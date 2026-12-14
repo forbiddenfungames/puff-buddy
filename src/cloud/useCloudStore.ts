@@ -37,12 +37,16 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
   const mounted = useRef(true)
   const working = useRef(false)
   const reconcileOnRetry = useRef(false)
-  const mutations = useMemo(() => new OptimisticQueue(emptyStore(), (next, saving) => {
-    if (mounted.current) { setStore(next); setPending(saving) }
-  }, e => {
-    reconcileOnRetry.current = true
-    if (mounted.current) setError('Sync was interrupted. Some changes may already be saved. Choose Retry sync to check the latest data and finish any interrupted cleanup. ' + syncError(e))
-  }), [repository])
+  const mutations = useMemo(
+    () => new OptimisticQueue(emptyStore(), (next, saving) => {
+      if (mounted.current) { setStore(next); setPending(saving) }
+    }, e => {
+      reconcileOnRetry.current = true
+      if (mounted.current) setError('Sync was interrupted. Some changes may already be saved. Choose Retry sync to check the latest data and finish any interrupted cleanup. ' + syncError(e))
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each repository needs its own queue with no pending changes
+    [repository],
+  )
   const [offlineError, setOfflineError] = useState('')
   const offline = useMemo(() => new OfflineSessionJournal(userId, repository, next => mutations.receive(next),
     e => setOfflineError(syncError(e)), setNotice, () => !mutations.pendingBarrier), [userId, repository, mutations])

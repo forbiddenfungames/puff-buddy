@@ -1,4 +1,3 @@
-/// <reference lib="es2022.intl" />
 import { Fragment } from 'react'
 import { decomposeSearchText, foldSearchText } from '../historySearch'
 

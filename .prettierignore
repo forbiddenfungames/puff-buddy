@@ -1,0 +1,9 @@
+# Build output and generated data
+dist/
+src/data/
+data/
+package-lock.json
+counter-service/.wrangler/
+
+# Hand-laid-out pages that tests match with regular expressions
+*.html

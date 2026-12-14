@@ -31,7 +31,7 @@ export function readOfflineSessions(uid: string): OfflineSessionEntry[] {
     const raw = localStorage.getItem(key)
     if (raw === null) continue // Another tab acknowledged it.
     try {
-      const entry: OfflineSessionEntry = JSON.parse(raw)
+      const entry = JSON.parse(raw) as OfflineSessionEntry
       if (!entry || !Number.isSafeInteger(entry.order) || typeof entry.id !== 'string' || key !== prefix(uid) + entry.id ||
           !(entry.kind === 'start' && entry.session?.endedAt === undefined ||
             entry.kind === 'finish' && entry.session?.endedAt !== undefined && (entry.origin === 'local' || entry.origin === 'cloud'))) {

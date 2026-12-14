@@ -2,6 +2,8 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { validateNotePassword } from '../cloud/noteCrypto'
 
 type PasswordAction = (password: string, remember: boolean) => Promise<void>
+/** Password inputs submit text. Only a file input could submit anything else. */
+const fieldText = (value: FormDataEntryValue | null) => typeof value === 'string' ? value : ''
 const trustHelp = 'Unlock encrypted notes automatically when you sign back in here. Only trust a private browser.'
 
 function TrustBrowser({ checked, onChange, disabled }: { checked?: boolean; onChange?: (remember: boolean) => void; disabled?: boolean } = {}) {
@@ -97,7 +99,7 @@ function PasswordDialog({ enabled, busy, remembered, email, onEnable, onVerifyPa
     event.preventDefault()
     if (busy || stage !== 'password' || savingTrust.current || !dialog.current?.open) return
     const fields = new FormData(event.currentTarget)
-    const password = String(fields.get(enabled ? 'password' : 'new-password') ?? '')
+    const password = fieldText(fields.get(enabled ? 'password' : 'new-password'))
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     const saveTrust = submitter?.getAttribute('value') === 'trust'
     const attempt = ++verification.current
@@ -151,7 +153,7 @@ function PasswordDialog({ enabled, busy, remembered, email, onEnable, onVerifyPa
           <button type="button" className="btn btn-danger" disabled={busy}
             onClick={() => { close(); void onDisable(remember) }}>Confirm with Google</button>
         </div>
-      </> : <form ref={form} id={enabled ? 'decrypt-journal' : 'create-journal-password'} method="post" onSubmit={submit}
+      </> : <form ref={form} id={enabled ? 'decrypt-journal' : 'create-journal-password'} method="post" onSubmit={event => void submit(event)}
         onInput={() => setError('')}>
         <AccountField email={email} />
         {enabled ? <p className="data-copy">Authorized Firebase administrators will be able to read your existing and future synced notes after decryption.</p>
@@ -190,7 +192,7 @@ export function UnlockNotes({ email, busy, onUnlock }: { email: string; busy: bo
     event.preventDefault()
     if (busy) return
     const data = new FormData(event.currentTarget)
-    const password = String(data.get('password') ?? '')
+    const password = fieldText(data.get('password'))
     if (password) void onUnlock(password, data.has('remember'))
   }
   return <form id="unlock-journal" method="post" onSubmit={submit}>

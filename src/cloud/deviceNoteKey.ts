@@ -12,7 +12,7 @@ function withDeviceKeys<T>(mode: IDBTransactionMode, access: (store: IDBObjectSt
     let blocked = false
     open.onblocked = () => { blocked = true; reject(new Error('Close other Puff Buddy tabs and try again.')) }
     open.onupgradeneeded = () => open.result.createObjectStore('keys')
-    open.onerror = () => reject(open.error)
+    open.onerror = () => reject(open.error ?? new Error('Could not open device keys.'))
     open.onsuccess = () => {
       const db = open.result
       if (blocked) { db.close(); return }
@@ -44,7 +44,10 @@ export async function forgetNoteKey(uid: string, keyId?: string) {
     if (keyId === undefined) return store.delete(uid)
     // A different tab may already have saved trust for a newer enrollment.
     const read = store.get(uid)
-    read.onsuccess = () => { if (read.result?.keyId === keyId) store.delete(uid) }
+    read.onsuccess = () => {
+      const saved = read.result as Partial<TrustedBrowserKey> | undefined
+      if (saved?.keyId === keyId) store.delete(uid)
+    }
     return read
   })
 }

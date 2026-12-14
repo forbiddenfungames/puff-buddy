@@ -98,7 +98,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
             For Google Docs, Notes or a journal: a heading per session and puff, one line per mood tap or note.
           </p>
           <div className="data-actions">
-            <button type="button" className="btn btn-ghost" onClick={doCopyAll} disabled={!hasData}>
+            <button type="button" className="btn btn-ghost" onClick={() => void doCopyAll()} disabled={!hasData}>
               Copy as text
             </button>
             <button type="button" className="btn btn-ghost" onClick={doDownloadMarkdown} disabled={!hasData}>
@@ -126,7 +126,7 @@ export function SettingsScreen({ store, onImport, synced = false, recovery, busy
           <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
             Import backup
           </button>
-          <input ref={fileRef} disabled={busy} type="file" accept="application/json,.json" hidden onChange={doImport} />
+          <input ref={fileRef} disabled={busy} type="file" accept="application/json,.json" hidden onChange={event => void doImport(event)} />
         </div>
         {status && (
           <p className={'data-status' + (status.error ? ' is-error' : '')} role="status">

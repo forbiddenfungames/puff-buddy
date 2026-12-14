@@ -3,17 +3,25 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b tsconfig.json tests/tsconfig.json tools/tsconfig.json src/sw/tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test:navigation": "tsx --test scripts/navigation.test.ts",
-    "check:rules": "node --import tsx scripts/check-rules-release.mjs",
-    "test:recovery": "tsx --test scripts/recovery.test.tsx",
-    "test:optimistic": "tsx --test scripts/optimistic.test.ts",
-    "test:sync": "firebase emulators:exec --only firestore --project demo-puff-tracker \"tsx --test --test-timeout=30000 scripts/sync.test.ts\"",
-    "strains": "python3 scripts/build-strains.py",
-    "test": "node --import tsx --test \"scripts/!(sync).test.{ts,tsx}\""
+    "test:navigation": "tsx --tsconfig tests/tsconfig.json --test tests/navigation.test.ts",
+    "check:rules": "node --import tsx tools/check-rules-release.mjs",
+    "test:recovery": "tsx --tsconfig tests/tsconfig.json --test tests/recovery.test.tsx",
+    "test:optimistic": "tsx --tsconfig tests/tsconfig.json --test tests/optimistic.test.ts",
+    "test:sync": "firebase emulators:exec --only firestore --project demo-puff-tracker \"tsx --tsconfig tests/tsconfig.json --test --test-timeout=30000 tests/emulator/sync.test.ts\"",
+    "strains": "python3 tools/build-strains.py",
+    "test:dom": "tsx --tsconfig tests/tsconfig.json --test \"tests/dom/*.test.tsx\"",
+    "test": "tsx --tsconfig tests/tsconfig.json --test \"tests/*.test.{ts,tsx}\" \"tests/dom/*.test.tsx\""
   },
   "dependencies": {
     "@fontsource-variable/azeret-mono": "^5.3.1",
@@ -24,13 +32,25 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@firebase/rules-unit-testing": "^5.0.2",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "firebase-tools": "^15.38.1",
+    "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.13",
     "typescript": "^5.6.3",
+    "typescript-eslint": "^8.75.0",
     "vite": "^8.4.2"
   },
   "overrides": {

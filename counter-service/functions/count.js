@@ -1,3 +1,10 @@
+// @ts-check
+/**
+ * The D1 surface this function uses. On Cloudflare `run` returns a promise.
+ * @typedef {{ run(): unknown }} Statement
+ * @typedef {{ COUNTS: { prepare(sql: string): Statement & { bind(value: string): Statement } } }} Env
+ */
+
 const website = 'https://puff.forbiddenfungames.com'
 const endpoint = 'https://counts.forbiddenfungames.com/count'
 const events = new Set(['app_opened', 'journal_started', 'journal_finished', 'journal_resumed', 'history_searched', 'statistics_opened'])
@@ -13,7 +20,10 @@ const incrementAppOpen = `
   WHERE total < 2147483647
 `
 
-// A streaming request need not have a Content-Length header. Cap actual bytes before decoding.
+/**
+ * A streaming request need not have a Content-Length header. Cap actual bytes before decoding.
+ * @param {ReadableStream<Uint8Array> | null} body
+ */
 async function readEvent(body) {
   if (!body) return null
   const bytes = new Uint8Array(maxBytes)
@@ -39,8 +49,11 @@ async function readEvent(body) {
   }
 }
 
+/** @param {{ request: Request, env: Env }} context */
 export async function onRequest({ request, env }) {
+  /** @type {Record<string, string>} */
   const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' }
+  /** @param {number} status */
   const reply = status => new Response(null, { status, headers })
   if (request.url !== endpoint) return reply(404)
   if (request.headers.get('Origin') !== website) return reply(403)

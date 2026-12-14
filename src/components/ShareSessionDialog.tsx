@@ -80,12 +80,12 @@ function SharePreview({ session, format, onDone }: {
       <div className="share-actions">
         {image && <a className={`btn ${native ? 'btn-ghost' : 'btn-primary'}`} href={image.url} download={image.file.name}>Download image</a>}
         {(!image || copyImage) && (
-          <button type="button" className={`btn ${native || image ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={copy}>
+          <button type="button" className={`btn ${native || image ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void copy()}>
             {image ? 'Copy image' : 'Copy text'}
           </button>
         )}
         {native && (
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={share}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void share()}>
             {image ? 'Share image' : 'Share text'}
           </button>
         )}

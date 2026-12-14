@@ -18,7 +18,7 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
   let launchChecked = false
 
   function aggregateBlockedByPrivacySignal() {
-    const navigator = target?.navigator as (Navigator & { globalPrivacyControl?: boolean }) | undefined
+    const navigator: (Navigator & { globalPrivacyControl?: boolean }) | undefined = target?.navigator
     return navigator?.globalPrivacyControl === true
   }
 

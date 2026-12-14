@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { EncryptionSetting, UnlockNotes } from '../src/components/NoteEncryption'
 import { readPolicySnapshot } from '../src/cloud/useNoteEncryptionPolicy'

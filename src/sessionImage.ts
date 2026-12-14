@@ -1,4 +1,3 @@
-/// <reference lib="es2022.intl" />
 import { moodToneClass } from './moods'
 import { sessionShareTiming } from './sessionShare'
 import { layoutTimeline, MARK_SPACING } from './sessionTimeline'

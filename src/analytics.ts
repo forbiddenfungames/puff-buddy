@@ -33,7 +33,7 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
   let pending: Hit[] = []
 
   function gtag(..._args: unknown[]) {
-    // gtag.js recognizes the arguments object used by Google's tag snippet.
+    // eslint-disable-next-line prefer-rest-params -- gtag.js only recognizes the arguments object used by Google's tag snippet.
     target?.puffUsageLayer?.push(arguments)
   }
 

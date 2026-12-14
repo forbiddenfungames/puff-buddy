@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import pkg from './package.json' with { type: 'json' }
 import { resolveProject } from './src/cloud/project.ts'
-import { offlineShell } from './scripts/offline-shell.ts'
+import { offlineShell } from './tools/offline-shell.ts'
 
 const { version } = pkg
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { deleteUser, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth'
-import { auth, syncError, useTabPersistence } from './firebase'
+import { applyTabPersistence, auth, syncError } from './firebase'
 import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
 import { forgetNoteKey, notePolicyCacheKey } from './deviceNoteKey'
@@ -25,7 +25,7 @@ export function useAuth() {
     const fail = (e: unknown) => {
       if (!cancelled) { setError(syncError(e)); setLoading(false) }
     }
-    void useTabPersistence(auth).then(() => {
+    void applyTabPersistence(auth).then(() => {
       if (cancelled) return
       stop = onAuthStateChanged(auth, next => {
         if (changing.current) return
