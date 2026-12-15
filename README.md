@@ -22,7 +22,8 @@ Open the URL Vite prints. Run `npm test` for unit, rendering and interaction
 tests and `npm run test:sync` for integration and security tests against the
 local Firestore emulator. The emulator requires Java 21 or later.
 `npm run lint` and `npm run typecheck` check the app, its tests and the build
-tools. `npm run build` typechecks, then writes the static site to `dist/`.
+tools. `npm run format` applies the Prettier layout that CI and deployment check.
+`npm run build` typechecks, then writes the static site to `dist/`.
 
 ## What stays on this device
 
