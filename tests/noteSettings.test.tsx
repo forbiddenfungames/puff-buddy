@@ -24,7 +24,9 @@ function credentialForm(html: string, trusted = false) {
 }
 
 function passwordDialog(enabled: boolean, remembered: boolean, busy = false) {
-  const html = renderToStaticMarkup(<EncryptionSetting {...actions} enabled={enabled} busy={busy} remembered={remembered} />)
+  const html = renderToStaticMarkup(
+    <EncryptionSetting {...actions} enabled={enabled} busy={busy} remembered={remembered} />,
+  )
   const dialog = html.match(/<dialog\b[^>]*>[\s\S]*?<\/dialog>/)?.[0]
   assert.ok(dialog, 'the encryption control has a password dialog')
   assert.doesNotMatch(dialog, /<dialog[^>]*\bopen\b/i)
@@ -82,7 +84,12 @@ test('unlock offers a single current-password field and optional trust', () => {
 })
 
 test('empty cache and malformed encryption settings never authorize a plaintext journal', () => {
-  const policy = { version: 2 as const, salt: 'AAAAAAAAAAAAAAAAAAAAAA==', keyId: 'a'.repeat(64), status: 'ready' as const }
+  const policy = {
+    version: 2 as const,
+    salt: 'AAAAAAAAAAAAAAAAAAAAAA==',
+    keyId: 'a'.repeat(64),
+    status: 'ready' as const,
+  }
   const off = { version: 2, status: 'off', keyId: policy.keyId }
   assert.equal(readPolicySnapshot(undefined, true, undefined), undefined)
   assert.deepEqual(readPolicySnapshot(undefined, true, policy), policy)
@@ -100,6 +107,9 @@ test('empty cache and malformed encryption settings never authorize a plaintext 
 test('encryption failures with numeric browser error codes produce a readable journal error', async () => {
   const { syncError } = await import('../src/cloud/syncError')
   assert.match(syncError(new DOMException('', 'OperationError')), /key|encrypted/i)
-  assert.equal(syncError(new DOMException('Browser storage is unavailable.', 'InvalidStateError')), 'Browser storage is unavailable.')
+  assert.equal(
+    syncError(new DOMException('Browser storage is unavailable.', 'InvalidStateError')),
+    'Browser storage is unavailable.',
+  )
   assert.match(syncError({ code: 'permission-denied' }), /server refused/i)
 })

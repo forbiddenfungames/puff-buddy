@@ -16,18 +16,42 @@ afterEach(resetCloud)
 
 const start = 1_790_000_000_000
 const input = { date: '2026-09-21', strain: { name: 'Garden Mix', type: 'unknown' as const, custom: true }, grams: 1 }
-const live = (id = 'live'): Session => ({ ...input, id, startedAt: start, puffs: [{ n: 1, startedAt: start, events: [] }] })
-const finished = (id: string, startedAt = start): Session => ({ ...input, id, startedAt, endedAt: startedAt + 60_000,
-  puffs: [{ n: 1, startedAt, endedAt: startedAt + 60_000, events: [] }] })
-const view = { session: { name: 'session' }, history: { name: 'history' }, statistics: { name: 'history', tab: 'statistics' },
-  detail: (id: string): View => ({ name: 'detail', id }) } satisfies Record<string, View | ((id: string) => View)>
+const live = (id = 'live'): Session => ({
+  ...input,
+  id,
+  startedAt: start,
+  puffs: [{ n: 1, startedAt: start, events: [] }],
+})
+const finished = (id: string, startedAt = start): Session => ({
+  ...input,
+  id,
+  startedAt,
+  endedAt: startedAt + 60_000,
+  puffs: [{ n: 1, startedAt, endedAt: startedAt + 60_000, events: [] }],
+})
+const view = {
+  session: { name: 'session' },
+  history: { name: 'history' },
+  statistics: { name: 'history', tab: 'statistics' },
+  detail: (id: string): View => ({ name: 'detail', id }),
+} satisfies Record<string, View | ((id: string) => View)>
 
 function openCloud(first: View = view.session) {
-  const { result, rerender, unmount } = renderHook((shown: View) => useCloudStore('alice', shown), { initialProps: first })
+  const { result, rerender, unmount } = renderHook((shown: View) => useCloudStore('alice', shown), {
+    initialProps: first,
+  })
   return {
-    get now() { return result.current },
+    get now() {
+      return result.current
+    },
     show: (next: View) => rerender(next),
-    run: <T,>(action: (cloud: Cloud) => T): T => { let value!: T; act(() => { value = action(result.current) }); return value },
+    run: <T,>(action: (cloud: Cloud) => T): T => {
+      let value!: T
+      act(() => {
+        value = action(result.current)
+      })
+      return value
+    },
     unmount,
   }
 }
@@ -47,7 +71,8 @@ async function refuse(name: string, code: string) {
   await settle()
 }
 const saved = () => readOfflineSessions('alice')
-const notes = (cloud: Cloud) => cloud.store.active?.puffs.flatMap(p => p.events.map(e => e.kind === 'note' ? e.text : e.label))
+const notes = (cloud: Cloud) =>
+  cloud.store.active?.puffs.flatMap(p => p.events.map(e => (e.kind === 'note' ? e.text : e.label)))
 
 // --- Loading ------------------------------------------------------------
 
@@ -175,7 +200,10 @@ test('offline, notes are accepted but changes to puffs are refused', async () =>
   cloud.run(c => c.actions.anotherPuff())
   assert.match(cloud.now.error, /needs a connection/)
   assert.equal(cloud.now.store.active?.puffs.length, 1)
-  assert.equal(cloud.run(c => c.actions.removePuffs('old', [1])), false)
+  assert.equal(
+    cloud.run(c => c.actions.removePuffs('old', [1])),
+    false,
+  )
   cloud.run(c => c.actions.deleteSession('old'))
   assert.equal(cloud.now.store.sessions.length, 1)
 
@@ -189,7 +217,10 @@ test('offline, notes are accepted but changes to puffs are refused', async () =>
 test('a session started offline survives a reload and syncs when the connection returns', async () => {
   const first = await openJournal()
   goOffline()
-  assert.equal(first.run(c => c.actions.startSession(input)), true)
+  assert.equal(
+    first.run(c => c.actions.startSession(input)),
+    true,
+  )
   const id = first.now.store.active!.id
   assert.equal(first.now.offlinePending, true)
   assert.equal(first.now.canSignOutWithPending, true, 'it is stored on this device')
@@ -217,12 +248,17 @@ test('a session started offline survives a reload and syncs when the connection 
 
 test('a session started and finished offline is filed once and listed first in History', async () => {
   const cloud = await openJournal({}, view.history)
-  act(() => [...server.pages][0].next({ sessions: [finished('old')], hasMore: false, cached: false, loading: false } as never))
+  act(() =>
+    [...server.pages][0].next({ sessions: [finished('old')], hasMore: false, cached: false, loading: false } as never),
+  )
   goOffline()
   cloud.run(c => c.actions.startSession(input))
   const id = cloud.run(c => c.actions.finishSession())!
   assert.equal(cloud.now.store.active, null)
-  assert.deepEqual(cloud.now.historyPage.sessions.map(s => s.id), [id, 'old'])
+  assert.deepEqual(
+    cloud.now.historyPage.sessions.map(s => s.id),
+    [id, 'old'],
+  )
 
   await goOnline()
   const sync = server.write('reconcileOfflineSession')
@@ -235,7 +271,9 @@ test('a session started and finished offline is filed once and listed first in H
 })
 
 for (const [result, message] of [
-  ['filed', /Another device has an active session.*saved in History/], ['changed', /changed on another device/], ['deleted', /deleted on another device/],
+  ['filed', /Another device has an active session.*saved in History/],
+  ['changed', /changed on another device/],
+  ['deleted', /deleted on another device/],
 ] as const) {
   test(`an offline session that comes back as "${result}" tells the user`, async () => {
     const cloud = await openJournal()
@@ -271,10 +309,19 @@ test('a dropped connection retries by itself, and a lasting failure is shown wit
 test('a session reopened without puffs can be finished again before the server answers', async () => {
   const emptied: Session = { ...finished('old'), lastPuff: 1, puffs: [] }
   const cloud = await openJournal({ sessions: [emptied] }, view.statistics)
-  assert.equal(cloud.run(c => c.actions.resumeSession('old')), true)
-  assert.equal(cloud.run(c => c.actions.finishSession()), 'old')
+  assert.equal(
+    cloud.run(c => c.actions.resumeSession('old')),
+    true,
+  )
+  assert.equal(
+    cloud.run(c => c.actions.finishSession()),
+    'old',
+  )
   assert.equal(cloud.now.error, '')
-  assert.deepEqual(saved().map(entry => entry.session.puffs.map(p => p.n)), [[2]])
+  assert.deepEqual(
+    saved().map(entry => entry.session.puffs.map(p => p.n)),
+    [[2]],
+  )
 })
 
 test('changes that need the server wait for the offline session to sync', async () => {
@@ -319,7 +366,11 @@ test('an import blocks other changes until it finishes', async () => {
 
 test('an import is refused offline and while changes are pending', async () => {
   const cloud = await openJournal({ active: live() })
-  const attempt = () => assert.rejects(cloud.run(c => c.actions.importData({ sessions: [], active: null })), /Import did not finish/)
+  const attempt = () =>
+    assert.rejects(
+      cloud.run(c => c.actions.importData({ sessions: [], active: null })),
+      /Import did not finish/,
+    )
   goOffline()
   await act(attempt)
   assert.match(cloud.now.error, /Connect to the internet/)
@@ -335,13 +386,18 @@ test('uploading guest history removes the device copy only after it succeeds', a
   const cloud = await openJournal()
   const upload = () => {
     const [copy] = deviceCopies('alice')
-    cloud.run(c => { void c.uploadDeviceCopy(copy) })
+    cloud.run(c => {
+      void c.uploadDeviceCopy(copy)
+    })
     return settle()
   }
   await upload()
   await refuse('importData', 'unavailable')
   assert.match(cloud.now.error, /connection is needed/)
-  assert.deepEqual(deviceCopies('alice').map(copy => copy.kind), ['pending'])
+  assert.deepEqual(
+    deviceCopies('alice').map(copy => copy.kind),
+    ['pending'],
+  )
 
   await upload()
   await answer('importData', { added: 1, skipped: 0, closedActive: false })

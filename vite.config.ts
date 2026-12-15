@@ -9,9 +9,7 @@ const { version } = pkg
 // Pages uses relative assets for both project and custom-domain URLs.
 // Local dev and plain builds default to the site root.
 const base = process.env.BASE_PATH || '/'
-const buildVersion = process.env.BUILD_NUMBER
-  ? `${version}+build.${process.env.BUILD_NUMBER}`
-  : version
+const buildVersion = process.env.BUILD_NUMBER ? `${version}+build.${process.env.BUILD_NUMBER}` : version
 
 export default defineConfig(({ mode }) => ({
   base,

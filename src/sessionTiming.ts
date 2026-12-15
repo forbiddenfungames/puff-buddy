@@ -4,7 +4,10 @@ import type { Session } from './types'
 export const LONG_SESSION_MS = 2 * 60 * 60 * 1000
 
 export function firstPuffAt(session: Session): number {
-  return session.puffs.reduce((first, puff) => Math.min(first, puff.startedAt), session.puffs[0]?.startedAt ?? session.startedAt)
+  return session.puffs.reduce(
+    (first, puff) => Math.min(first, puff.startedAt),
+    session.puffs[0]?.startedAt ?? session.startedAt,
+  )
 }
 
 export function isLongSession(session: Session, now: number): boolean {
@@ -13,10 +16,14 @@ export function isLongSession(session: Session, now: number): boolean {
 
 /** An adjusted end must still contain every recorded puff, mood and note. */
 export function latestActivityAt(session: Session): number {
-  return session.puffs.reduce((latest, puff) => puff.events.reduce(
-    (at, event) => Math.max(at, event.at),
-    Math.max(latest, puff.startedAt, puff.endedAt ?? puff.startedAt),
-  ), session.startedAt)
+  return session.puffs.reduce(
+    (latest, puff) =>
+      puff.events.reduce(
+        (at, event) => Math.max(at, event.at),
+        Math.max(latest, puff.startedAt, puff.endedAt ?? puff.startedAt),
+      ),
+    session.startedAt,
+  )
 }
 
 export function endTimeError(endedAt: number, earliest: number, now: number): string {

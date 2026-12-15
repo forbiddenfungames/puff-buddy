@@ -1,15 +1,19 @@
 import {
-  clearIndexedDbPersistence, initializeFirestore,
-  persistentLocalCache, persistentMultipleTabManager, terminate, type Firestore,
+  clearIndexedDbPersistence,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  terminate,
+  type Firestore,
 } from 'firebase/firestore'
 import { app } from './firebase'
 
 let current: Firestore | undefined
 
 export function journalDatabase() {
-  return current ??= initializeFirestore(app, {
+  return (current ??= initializeFirestore(app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-  })
+  }))
 }
 
 // Firestore persistence belongs to the project in this browser. Never drop it

@@ -21,7 +21,11 @@ export function Ember({ n, startedAt, endedAt }: { n: number; startedAt: number;
       <div className="ember-core" key={n}>
         <div className="ember-label">Puff</div>
         <div className="ember-num">{n}</div>
-        <div className="ember-time" role={endedAt === undefined ? 'timer' : undefined} aria-label={endedAt === undefined ? 'Time since this puff' : 'Puff duration'}>
+        <div
+          className="ember-time"
+          role={endedAt === undefined ? 'timer' : undefined}
+          aria-label={endedAt === undefined ? 'Time since this puff' : 'Puff duration'}
+        >
           {fmtTimer(elapsed)}
         </div>
       </div>

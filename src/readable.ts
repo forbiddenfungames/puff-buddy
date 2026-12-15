@@ -8,12 +8,14 @@ import { TYPE_LABEL, type Session } from './types'
  * HTML (so a paste into Google Docs, Notes or mail keeps headings and lists).
  */
 export type Block =
-  | { t: 'heading'; level: 1 | 2 | 3; text: string }
-  | { t: 'para'; text: string }
-  | { t: 'list'; items: string[] }
+  { t: 'heading'; level: 1 | 2 | 3; text: string } | { t: 'para'; text: string } | { t: 'list'; items: string[] }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-const oneLine = (s: string) => s.split(/\r\n?|\n/).map(line => line.trim()).join(' ')
+const oneLine = (s: string) =>
+  s
+    .split(/\r\n?|\n/)
+    .map(line => line.trim())
+    .join(' ')
 
 export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
   const sub = (level + 1) as 2 | 3
@@ -52,9 +54,7 @@ export function sessionBlocks(s: Session, level: 1 | 2 = 1): Block[] {
       t: 'list',
       items: p.events.map(event => {
         const at = fmtOffset(event.at - p.startedAt)
-        return event.kind === 'mood'
-          ? `${at} ${event.emoji} ${event.label}`
-          : `${at} 📝 ${oneLine(event.text)}`
+        return event.kind === 'mood' ? `${at} ${event.emoji} ${event.label}` : `${at} 📝 ${oneLine(event.text)}`
       }),
     })
   }

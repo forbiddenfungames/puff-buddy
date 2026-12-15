@@ -16,11 +16,25 @@ const openGuestJournal = () => render(<DeviceTracker auth={guestAuth} visible on
 const evening = new Date(2026, 8, 1, 20, 0).getTime()
 const minutes = (n: number) => n * 60_000
 const northernLights: Session = {
-  id: 'northern-lights', date: '2026-09-01', strain: { name: 'Northern Lights', type: 'indica' }, grams: 1,
-  startedAt: evening, endedAt: evening + minutes(20),
+  id: 'northern-lights',
+  date: '2026-09-01',
+  strain: { name: 'Northern Lights', type: 'indica' },
+  grams: 1,
+  startedAt: evening,
+  endedAt: evening + minutes(20),
   puffs: [
-    { n: 1, startedAt: evening, endedAt: evening + minutes(10), events: [{ id: 'mood', at: evening + minutes(1), kind: 'mood', emoji: '😌', label: 'Relaxed' }] },
-    { n: 2, startedAt: evening + minutes(10), endedAt: evening + minutes(20), events: [{ id: 'note', at: evening + minutes(11), kind: 'note', text: 'second puff note' }] },
+    {
+      n: 1,
+      startedAt: evening,
+      endedAt: evening + minutes(10),
+      events: [{ id: 'mood', at: evening + minutes(1), kind: 'mood', emoji: '😌', label: 'Relaxed' }],
+    },
+    {
+      n: 2,
+      startedAt: evening + minutes(10),
+      endedAt: evening + minutes(20),
+      events: [{ id: 'note', at: evening + minutes(11), kind: 'note', text: 'second puff note' }],
+    },
   ],
 }
 
@@ -66,7 +80,10 @@ test('a guest logs moods and a note, takes another puff, finishes and finds the 
   assert.match(feed.textContent, /Relaxed/)
   assert.match(feed.textContent, /ears feel warm/)
   const firstPuff = savedJournal().active?.puffs[0].events ?? []
-  assert.deepEqual(firstPuff.map(event => event.kind), ['mood', 'mood', 'mood', 'note'])
+  assert.deepEqual(
+    firstPuff.map(event => event.kind),
+    ['mood', 'mood', 'mood', 'note'],
+  )
   assert.equal(new Set(firstPuff.map(event => event.groupId)).size, 1, 'one submission shares a group')
 
   await user.click(screen.getByRole('button', { name: 'Another puff' }))
@@ -101,7 +118,9 @@ test('Keep going and the browser Back button both close the finish dialog withou
   await startSession(user, 'Garden Mix', '1')
 
   await user.click(screen.getByRole('button', { name: 'Finish session' }))
-  await user.click(within(screen.getByRole('dialog', { name: 'End this session?' })).getByRole('button', { name: 'Keep going' }))
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'End this session?' })).getByRole('button', { name: 'Keep going' }),
+  )
   await waitFor(() => assert.equal(location.hash, '#/session'))
   assert.ok(!screen.queryByRole('dialog', { name: 'End this session?' }))
 
@@ -135,7 +154,10 @@ test('the only puff cannot be discarded, and discarding the current puff returns
   await waitFor(() => assert.equal(location.hash, '#/session'))
   assert.ok(screen.getByText('first puff of the session'))
   const session = savedJournal().active
-  assert.deepEqual(session?.puffs.map(p => [p.n, p.endedAt, p.events.length]), [[1, undefined, 0]])
+  assert.deepEqual(
+    session?.puffs.map(p => [p.n, p.endedAt, p.events.length]),
+    [[1, undefined, 0]],
+  )
   assert.equal(session?.lastPuff, 2, 'the discarded number stays allocated')
 })
 
@@ -156,7 +178,10 @@ test('a saved session can lose a puff in Edit, then be resumed from History', as
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
   await screen.findByText('Session changes saved.')
   assert.equal(location.hash, '#/history/northern-lights')
-  assert.deepEqual(savedJournal().sessions[0].puffs.map(p => p.n), [2])
+  assert.deepEqual(
+    savedJournal().sessions[0].puffs.map(p => p.n),
+    [2],
+  )
   assert.equal(savedJournal().sessions[0].lastPuff, 2)
 
   await user.click(screen.getByRole('button', { name: 'Edit session' }))
@@ -165,7 +190,10 @@ test('a saved session can lose a puff in Edit, then be resumed from History', as
   assert.equal(location.hash, '#/session')
   const journal = savedJournal()
   assert.deepEqual(journal.sessions, [])
-  assert.deepEqual(journal.active?.puffs.map(p => [p.n, p.endedAt]), [[2, undefined]])
+  assert.deepEqual(
+    journal.active?.puffs.map(p => [p.n, p.endedAt]),
+    [[2, undefined]],
+  )
   assert.equal(journal.active?.endedAt, undefined)
 })
 

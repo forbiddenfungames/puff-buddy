@@ -15,7 +15,8 @@ export function sessionForShare(session: Session, includeNotes = false): Session
 }
 
 export function sessionShareTiming({ startedAt, endedAt }: Session): [string, string?] {
-  return endedAt === undefined ? [fmtClock(startedAt)]
+  return endedAt === undefined
+    ? [fmtClock(startedAt)]
     : [`${fmtClock(startedAt)} - ${fmtClock(endedAt)}`, fmtMinutes(endedAt - startedAt)]
 }
 

@@ -29,9 +29,10 @@ function wrap(ctx: CanvasRenderingContext2D, value: string, width: number) {
       line = word.trimStart()
       if (ctx.measureText(line).width <= width) continue
 
-      const parts = typeof Intl.Segmenter === 'function'
-        ? Array.from(new Intl.Segmenter().segment(word), part => part.segment)
-        : Array.from(word)
+      const parts =
+        typeof Intl.Segmenter === 'function'
+          ? Array.from(new Intl.Segmenter().segment(word), part => part.segment)
+          : Array.from(word)
       line = ''
       for (const part of parts) {
         if (ctx.measureText(line + part).width > width) {
@@ -81,7 +82,15 @@ export async function renderSessionImage(session: Session): Promise<Blob> {
     }
   }
   const box = (...args: Parameters<typeof rectangle>) => paint.push(() => rectangle(...args))
-  const text = (value: string, x: number, y: number, font: string, color = ink, align: CanvasTextAlign = 'left', maxWidth = CONTENT) => {
+  const text = (
+    value: string,
+    x: number,
+    y: number,
+    font: string,
+    color = ink,
+    align: CanvasTextAlign = 'left',
+    maxWidth = CONTENT,
+  ) => {
     paint.push(() => {
       ctx.font = font
       ctx.fillStyle = color
@@ -91,9 +100,12 @@ export async function renderSessionImage(session: Session): Promise<Blob> {
   }
   function tone(label: string) {
     switch (moodToneClass(label)) {
-      case 'effect-positive': return { bg: '#e6f1d5', edge: '#96b47d', color: '#285035' }
-      case 'effect-negative': return { bg: '#f8e3de', edge: '#d0a096', color: '#813d37' }
-      default: return { bg: css('surface'), edge: css('line'), color: muted }
+      case 'effect-positive':
+        return { bg: '#e6f1d5', edge: '#96b47d', color: '#285035' }
+      case 'effect-negative':
+        return { bg: '#f8e3de', edge: '#d0a096', color: '#813d37' }
+      default:
+        return { bg: css('surface'), edge: css('line'), color: muted }
     }
   }
 
@@ -128,8 +140,13 @@ export async function renderSessionImage(session: Session): Promise<Blob> {
   ctx.font = `600 14px ${mono}`
   box(LEFT, y + 12, 10, 10, 5, accent)
   text(type, LEFT + 17, y + 17, ctx.font, accent)
-  text(`·   ${count} ${count === 1 ? 'puff' : 'puffs'}   ·   ${session.grams} g`,
-    LEFT + 29 + ctx.measureText(type).width, y + 17, `500 17px ${body}`, muted)
+  text(
+    `·   ${count} ${count === 1 ? 'puff' : 'puffs'}   ·   ${session.grams} g`,
+    LEFT + 29 + ctx.measureText(type).width,
+    y + 17,
+    `500 17px ${body}`,
+    muted,
+  )
   y += 30
 
   const plotWidth = CONTENT - 76
@@ -152,15 +169,23 @@ export async function renderSessionImage(session: Session): Promise<Blob> {
       return { mark, x, cy }
     })
     // All stems go behind the markers, including when several share a timestamp.
-    for (const { mark: { event, puff, members, width }, x, cy } of markers) {
-      const colors = event?.kind === 'mood' ? tone(event.label) : event
-        ? { bg: '#fff5cf', edge: '#dcc577', color: '#654916' }
-        : { bg: css('surface-2'), edge: line, color: ink }
+    for (const {
+      mark: { event, puff, members, width },
+      x,
+      cy,
+    } of markers) {
+      const colors =
+        event?.kind === 'mood'
+          ? tone(event.label)
+          : event
+            ? { bg: '#fff5cf', edge: '#dcc577', color: '#654916' }
+            : { bg: css('surface-2'), edge: line, color: ink }
       box(x - width / 2, cy - 13, width, 26, 13, colors.bg, colors.edge)
       const symbol = event?.kind === 'mood' ? event.emoji : event ? '📝' : String(puff)
       const grouped = members.length > 1
       text(symbol, grouped ? x - width / 2 + 14 : x, cy, event ? `17px ${body}` : `600 12px ${mono}`, ink, 'center', 21)
-      if (grouped) text('×' + members.length, x + width / 2 - 5, cy, `600 11px ${mono}`, colors.color, 'right', width - 30)
+      if (grouped)
+        text('×' + members.length, x + width / 2 - 5, cy, `600 11px ${mono}`, colors.color, 'right', width - 30)
     }
     y += h
   }

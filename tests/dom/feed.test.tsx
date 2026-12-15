@@ -15,11 +15,41 @@ const note: PuffEvent = { id: 'note', at: 0, kind: 'note', text: 'ears feel warm
 const typed = (id: string, at: number): PuffEvent => ({ id, at, kind: 'note', text: id })
 
 const cases: { entry: string; events: PuffEvent[]; title: string; copy: string; action: string }[] = [
-  { entry: 'one emotion', events: [happy], title: 'Remove this emotion?', copy: 'This emotion will be removed.', action: 'Remove emotion' },
-  { entry: 'several emotions', events: [happy, relaxed], title: 'Remove these emotions?', copy: 'These emotions will be removed.', action: 'Remove emotions' },
-  { entry: 'a note with emotions', events: [happy, relaxed, note], title: 'Remove this note?', copy: 'This note and its emotions will be removed.', action: 'Remove note' },
-  { entry: 'a note', events: [note], title: 'Remove this note?', copy: 'This note will be removed.', action: 'Remove note' },
-  { entry: 'notes grouped by time', events: [typed('a', 0), typed('b', 1000)], title: 'Remove these notes?', copy: 'These notes will be removed.', action: 'Remove notes' },
+  {
+    entry: 'one emotion',
+    events: [happy],
+    title: 'Remove this emotion?',
+    copy: 'This emotion will be removed.',
+    action: 'Remove emotion',
+  },
+  {
+    entry: 'several emotions',
+    events: [happy, relaxed],
+    title: 'Remove these emotions?',
+    copy: 'These emotions will be removed.',
+    action: 'Remove emotions',
+  },
+  {
+    entry: 'a note with emotions',
+    events: [happy, relaxed, note],
+    title: 'Remove this note?',
+    copy: 'This note and its emotions will be removed.',
+    action: 'Remove note',
+  },
+  {
+    entry: 'a note',
+    events: [note],
+    title: 'Remove this note?',
+    copy: 'This note will be removed.',
+    action: 'Remove note',
+  },
+  {
+    entry: 'notes grouped by time',
+    events: [typed('a', 0), typed('b', 1000)],
+    title: 'Remove these notes?',
+    copy: 'These notes will be removed.',
+    action: 'Remove notes',
+  },
 ]
 
 for (const { entry, events, title, copy, action } of cases) {
@@ -35,7 +65,10 @@ for (const { entry, events, title, copy, action } of cases) {
 
     await user.click(screen.getByRole('button', { name: /^Remove / }))
     await user.click(within(dialog).getByRole('button', { name: action }))
-    assert.deepEqual(removed, events.map(event => event.id))
+    assert.deepEqual(
+      removed,
+      events.map(event => event.id),
+    )
     assert.ok(!screen.queryByRole('dialog'))
   })
 }

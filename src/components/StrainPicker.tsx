@@ -42,7 +42,14 @@ export function StrainPicker({
     let alive = true
     const load = () => {
       setCatalogFailed(false)
-      loadStrains().then(list => { if (alive) setAll(list) }, () => { if (alive) setCatalogFailed(true) })
+      loadStrains().then(
+        list => {
+          if (alive) setAll(list)
+        },
+        () => {
+          if (alive) setCatalogFailed(true)
+        },
+      )
     }
     load()
     window.addEventListener('online', load)
@@ -57,13 +64,20 @@ export function StrainPicker({
     let alive = true
     const load = () => {
       void loadStrainDetails(selectedName).then(
-        row => { if (alive) setDetails(row) },
-        () => { /* The saved name and type still work offline. */ },
+        row => {
+          if (alive) setDetails(row)
+        },
+        () => {
+          /* The saved name and type still work offline. */
+        },
       )
     }
     load()
     window.addEventListener('online', load)
-    return () => { alive = false; window.removeEventListener('online', load) }
+    return () => {
+      alive = false
+      window.removeEventListener('online', load)
+    }
   }, [selectedName])
 
   useEffect(() => {
@@ -73,13 +87,16 @@ export function StrainPicker({
       setHistoryFailed(false)
       const request = loadStrainHistory()
       historyRequest.current = request
-      request.then(rows => {
-        if (historyRequest.current === request) setHistory(rows)
-      }, () => {
-        if (historyRequest.current !== request) return
-        historyRequest.current = null
-        setHistoryFailed(true)
-      })
+      request.then(
+        rows => {
+          if (historyRequest.current === request) setHistory(rows)
+        },
+        () => {
+          if (historyRequest.current !== request) return
+          historyRequest.current = null
+          setHistoryFailed(true)
+        },
+      )
     }
     // An offline query can succeed with only the locally cached strain names.
     const reconnect = () => {
@@ -92,9 +109,13 @@ export function StrainPicker({
     return () => window.removeEventListener('online', reconnect)
   }, [open, loadStrainHistory])
 
-  const { matches, showCustom } = useMemo(() => open
-    ? getStrainSuggestions(all ?? [], loadStrainHistory && history ? [...sessions, ...history] : sessions, q)
-    : { matches: [], showCustom: false }, [all, sessions, loadStrainHistory, history, q, open])
+  const { matches, showCustom } = useMemo(
+    () =>
+      open
+        ? getStrainSuggestions(all ?? [], loadStrainHistory && history ? [...sessions, ...history] : sessions, q)
+        : { matches: [], showCustom: false },
+    [all, sessions, loadStrainHistory, history, q, open],
+  )
   const results = matches.slice(0, visibleCount)
   const hasMore = results.length < matches.length
   const trimmed = q.trim()
@@ -141,7 +162,10 @@ export function StrainPicker({
   }
 
   const full = selectedName && details && strainKey(details.n) === strainKey(selectedName) ? details : undefined
-  const summary = useMemo(() => full ?? (all && selectedName ? findExact(all, selectedName) : undefined), [all, selectedName, full])
+  const summary = useMemo(
+    () => full ?? (all && selectedName ? findExact(all, selectedName) : undefined),
+    [all, selectedName, full],
+  )
 
   if (value) {
     return (
@@ -171,14 +195,18 @@ export function StrainPicker({
         </div>
         {summary && summary.e.length > 0 && (
           <div className="chips">
-            {[...summary.e].sort((a, b) => compareMoods({ label: a }, { label: b })).map(e => (
-              <span key={e} className={`chip effect-tag ${moodToneClass(e)}`}>
-                {e}
-              </span>
-            ))}
+            {[...summary.e]
+              .sort((a, b) => compareMoods({ label: a }, { label: b }))
+              .map(e => (
+                <span key={e} className={`chip effect-tag ${moodToneClass(e)}`}>
+                  {e}
+                </span>
+              ))}
           </div>
         )}
-        {full && full.f.length > 0 && <div className="strain-flavors">Tastes like {full.f.join(', ').toLowerCase()}.</div>}
+        {full && full.f.length > 0 && (
+          <div className="strain-flavors">Tastes like {full.f.join(', ').toLowerCase()}.</div>
+        )}
         {full?.d && <p className="strain-blurb">{full.d}</p>}
       </div>
     )
@@ -228,9 +256,13 @@ export function StrainPicker({
           }}
         >
           {loadStrainHistory && !history && (
-            <li className="picker-empty" role="presentation"><span role="status">
-              {historyFailed ? 'Saved strains couldn’t load. Reopen the picker to try again.' : 'Loading saved strains…'}
-            </span></li>
+            <li className="picker-empty" role="presentation">
+              <span role="status">
+                {historyFailed
+                  ? 'Saved strains couldn’t load. Reopen the picker to try again.'
+                  : 'Loading saved strains…'}
+              </span>
+            </li>
           )}
           {matches.length > 0 && (
             <li className="picker-empty" role="presentation">
@@ -257,7 +289,14 @@ export function StrainPicker({
                 {strain.custom && strain.type !== 'unknown' ? ' · custom' : ''}
                 {leafly && leafly.r > 0 ? ` · ${leafly.r.toFixed(1)}★` : ''}
               </span>
-              {leafly && leafly.e.length > 0 && <span className="picker-effects">{[...leafly.e].sort((a, b) => compareMoods({ label: a }, { label: b })).slice(0, 3).join(', ')}</span>}
+              {leafly && leafly.e.length > 0 && (
+                <span className="picker-effects">
+                  {[...leafly.e]
+                    .sort((a, b) => compareMoods({ label: a }, { label: b }))
+                    .slice(0, 3)
+                    .join(', ')}
+                </span>
+              )}
             </li>
           ))}
           {showCustom && (
@@ -275,7 +314,11 @@ export function StrainPicker({
               <span className="picker-meta">not in list</span>
             </li>
           )}
-          {total === 0 && <li className="picker-empty">{all ? 'Keep typing…' : catalogFailed ? 'Catalog unavailable. Type a custom strain.' : 'Loading strains…'}</li>}
+          {total === 0 && (
+            <li className="picker-empty">
+              {all ? 'Keep typing…' : catalogFailed ? 'Catalog unavailable. Type a custom strain.' : 'Loading strains…'}
+            </li>
+          )}
         </ul>
       )}
     </div>

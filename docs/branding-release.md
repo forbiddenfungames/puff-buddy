@@ -12,14 +12,14 @@ Use the existing project, `puff-tracker-7781e`, and its existing OAuth client so
 1. In Firebase **Project settings → General**, set **Public-facing name** to **Puff Buddy**. Under **Authentication → Sign-in method → Google**, check the support email and public-facing name if those fields appear. Under **Authentication → Settings → Authorized domains**, confirm `puff.forbiddenfungames.com` is listed. [Project settings](https://console.firebase.google.com/project/puff-tracker-7781e/settings/general) · [Sign-in providers](https://console.firebase.google.com/project/puff-tracker-7781e/authentication/providers) · [Firebase naming help](https://support.google.com/firebase/answer/9137752?hl=en)
 2. In Google Auth Platform, open **Branding** and enter the values below. Use a monitored address for developer contacts. For domain verification, use a Google account that is both a project owner or editor and a verified owner of the domain in Search Console. [Project branding](https://console.cloud.google.com/auth/branding?project=puff-tracker-7781e) · [Google’s verification guide](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)
 
-   | Branding field | Value |
-   | --- | --- |
-   | App name | Puff Buddy |
-   | App logo | [Smiling Puff Buddy logo, 120 × 120 PNG](../branding/puff-buddy-smile-120.png) |
-   | User support email | `forbiddenfungames@gmail.com` (select the monitored account) |
-   | Application home page | [https://puff.forbiddenfungames.com/about.html](https://puff.forbiddenfungames.com/about.html) |
-   | Application privacy policy link | [https://puff.forbiddenfungames.com/privacy.html](https://puff.forbiddenfungames.com/privacy.html) |
-   | Authorized domain for these links | `forbiddenfungames.com` |
+   | Branding field                    | Value                                                                                              |
+   | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+   | App name                          | Puff Buddy                                                                                         |
+   | App logo                          | [Smiling Puff Buddy logo, 120 × 120 PNG](../branding/puff-buddy-smile-120.png)                     |
+   | User support email                | `forbiddenfungames@gmail.com` (select the monitored account)                                       |
+   | Application home page             | [https://puff.forbiddenfungames.com/about.html](https://puff.forbiddenfungames.com/about.html)     |
+   | Application privacy policy link   | [https://puff.forbiddenfungames.com/privacy.html](https://puff.forbiddenfungames.com/privacy.html) |
+   | Authorized domain for these links | `forbiddenfungames.com`                                                                            |
 
    Google also lists a terms-of-service URL among the links required for external production apps. This repository includes About and Privacy pages only. Use your existing published terms on a verified domain, or publish them before submitting for verification. [Google’s app domain requirements](https://support.google.com/cloud/answer/15549049?hl=en)
 

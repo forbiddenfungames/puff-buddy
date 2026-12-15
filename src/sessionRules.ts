@@ -15,7 +15,11 @@ export interface StartInput {
   grams: number
 }
 
-interface ImportResult { added: number; skipped: number; closedActive: boolean }
+interface ImportResult {
+  added: number
+  skipped: number
+  closedActive: boolean
+}
 
 /** Implemented by the guest store and the cloud store. */
 export interface JournalActions {
@@ -57,38 +61,53 @@ export function newNote(text: string, groupId?: string): PuffEvent {
 export const currentPuffNumber = (session: Session) => session.puffs[session.puffs.length - 1].n
 
 export function withEvent(session: Session, puff: number, event: PuffEvent): Session {
-  return { ...session, puffs: session.puffs.map(p => p.n === puff
-    ? { ...p, events: [...p.events.filter(e => e.id !== event.id), event] } : p) }
+  return {
+    ...session,
+    puffs: session.puffs.map(p =>
+      p.n === puff ? { ...p, events: [...p.events.filter(e => e.id !== event.id), event] } : p,
+    ),
+  }
 }
 
 export function withoutEvent(session: Session, puff: number, eventId: string): Session {
-  return { ...session, puffs: session.puffs.map(p => p.n === puff
-    ? { ...p, events: p.events.filter(e => e.id !== eventId) } : p) }
+  return {
+    ...session,
+    puffs: session.puffs.map(p => (p.n === puff ? { ...p, events: p.events.filter(e => e.id !== eventId) } : p)),
+  }
 }
 
-export interface NextPuff { previous: number; n: number; at: number }
+export interface NextPuff {
+  previous: number
+  n: number
+  at: number
+}
 
 export function nextPuff(session: Session): NextPuff {
   return { previous: currentPuffNumber(session), n: lastPuffNumber(session) + 1, at: Date.now() }
 }
 
 export function withNextPuff(session: Session, { previous, n, at }: NextPuff): Session {
-  return { ...session, lastPuff: n, puffs: [
-    ...session.puffs.filter(p => p.n !== n).map(p => p.n === previous ? { ...p, endedAt: at } : p),
-    { n, startedAt: at, events: [] },
-  ] }
+  return {
+    ...session,
+    lastPuff: n,
+    puffs: [
+      ...session.puffs.filter(p => p.n !== n).map(p => (p.n === previous ? { ...p, endedAt: at } : p)),
+      { n, startedAt: at, events: [] },
+    ],
+  }
 }
 
 /** The chosen end time, or now. Throws if it would cut off recorded activity. */
 export function checkedEnd(session: Session, endedAt?: number): number {
-  const now = Date.now(), end = endedAt ?? now
+  const now = Date.now(),
+    end = endedAt ?? now
   const error = endTimeError(end, latestActivityAt(session), now)
   if (error) throw new Error(error)
   return end
 }
 
 export function finished(session: Session, puff: number, endedAt: number): Session {
-  return { ...session, endedAt, puffs: session.puffs.map(p => p.n === puff ? { ...p, endedAt } : p) }
+  return { ...session, endedAt, puffs: session.puffs.map(p => (p.n === puff ? { ...p, endedAt } : p)) }
 }
 
 /** Reopens the last puff, or opens a new one at `now` if an edit removed them all. */
@@ -112,19 +131,24 @@ export function withDiscardedPuff(session: Session, n: number): Session {
 
 // --- Changes to the journal ---------------------------------------------
 
-export const findSession = (store: Store, id: string) => store.active?.id === id ? store.active : store.sessions.find(s => s.id === id)
+export const findSession = (store: Store, id: string) =>
+  store.active?.id === id ? store.active : store.sessions.find(s => s.id === id)
 
 export function updateSession(store: Store, id: string, change: (session: Session) => Session): Store {
   return {
-    ...store, active: store.active?.id === id ? change(store.active) : store.active,
-    sessions: store.sessions.map(s => s.id === id ? change(s) : s),
+    ...store,
+    active: store.active?.id === id ? change(store.active) : store.active,
+    sessions: store.sessions.map(s => (s.id === id ? change(s) : s)),
   }
 }
 
 /** Files a finished session first in history. */
 export function fileSession(store: Store, session: Session): Store {
-  return { ...store, active: store.active?.id === session.id ? null : store.active,
-    sessions: [session, ...store.sessions.filter(s => s.id !== session.id)] }
+  return {
+    ...store,
+    active: store.active?.id === session.id ? null : store.active,
+    sessions: [session, ...store.sessions.filter(s => s.id !== session.id)],
+  }
 }
 
 export function activateSession(store: Store, session: Session): Store {

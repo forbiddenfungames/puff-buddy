@@ -44,7 +44,13 @@ export function LiveScreen({
   const [note, setNote] = useState('')
   // null follows the active puff, including when another device starts a new one.
   const [selectedN, setSelectedN] = useState<number | null>(null)
-  const confirmDiscard = dialog?.name === 'discard' && dialog.id === session.id && session.puffs.length > 1 && session.puffs.some(p => p.n === dialog.puff) ? dialog.puff : null
+  const confirmDiscard =
+    dialog?.name === 'discard' &&
+    dialog.id === session.id &&
+    session.puffs.length > 1 &&
+    session.puffs.some(p => p.n === dialog.puff)
+      ? dialog.puff
+      : null
   const [discarding, setDiscarding] = useState(false)
   const [discardError, setDiscardError] = useState('')
   const discardDialog = useRef<HTMLDialogElement>(null)
@@ -68,13 +74,16 @@ export function LiveScreen({
     setDiscarding(true)
     setDiscardError('')
     try {
-      if (!await onDiscardPuff(confirmDiscard)) throw new Error('The puff could not be discarded. Check your connection and try again.')
+      if (!(await onDiscardPuff(confirmDiscard)))
+        throw new Error('The puff could not be discarded. Check your connection and try again.')
       if (confirmDiscard === puff.n) setNote('')
       setSelectedN(null)
       onCloseDialog()
     } catch (err) {
       setDiscardError(err instanceof Error ? err.message : 'The puff could not be discarded. Please try again.')
-    } finally { setDiscarding(false) }
+    } finally {
+      setDiscarding(false)
+    }
   }
 
   const submitNote = () => {
@@ -94,7 +103,9 @@ export function LiveScreen({
   return (
     <div className="live">
       <header className="live-head">
-        <span className="eyebrow"><AppLogo size={21} /> Session in progress</span>
+        <span className="eyebrow">
+          <AppLogo size={21} /> Session in progress
+        </span>
         <div className="strain-heading">
           <span className={`type-dot type-${session.strain.type}`} />
           <h1 className="live-strain">{session.strain.name}</h1>
@@ -105,7 +116,12 @@ export function LiveScreen({
           <span className="sep">·</span>
           <span>{fmtDate(session.date)}</span>
           <span className="sep">·</span>
-          <span>started <time className="mono" dateTime={new Date(session.startedAt).toISOString()}>{fmtClock(session.startedAt)}</time></span>
+          <span>
+            started{' '}
+            <time className="mono" dateTime={new Date(session.startedAt).toISOString()}>
+              {fmtClock(session.startedAt)}
+            </time>
+          </span>
           <span className="sep">·</span>
           <span>
             session <ElapsedTimer startedAt={session.startedAt} />
@@ -124,49 +140,52 @@ export function LiveScreen({
       />
 
       <div id="puff-detail">
-        {isActive ? (<>
-          <section className="block">
-            <h2 className="block-title">How's your head?</h2>
-            <MoodGrid onTap={(m, groupId) => onMood(m.emoji, m.label, groupId)} onNote={onNote} />
-          </section>
+        {isActive ? (
+          <>
+            <section className="block">
+              <h2 className="block-title">How's your head?</h2>
+              <MoodGrid onTap={(m, groupId) => onMood(m.emoji, m.label, groupId)} onNote={onNote} />
+            </section>
 
-          <section className="block">
-            <div className="composer">
-              <textarea
-                className="input composer-input"
-                maxLength={MAX_NOTE_LENGTH}
-                rows={1}
-                placeholder="Leave a note about this puff…"
-                aria-label="Note"
-                value={note}
-                onChange={e => setNote(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    submitNote()
-                  }
-                }}
+            <section className="block">
+              <div className="composer">
+                <textarea
+                  className="input composer-input"
+                  maxLength={MAX_NOTE_LENGTH}
+                  rows={1}
+                  placeholder="Leave a note about this puff…"
+                  aria-label="Note"
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      submitNote()
+                    }
+                  }}
+                />
+                <button type="button" className="btn btn-secondary" onClick={submitNote} disabled={!note.trim()}>
+                  Add note
+                </button>
+              </div>
+            </section>
+
+            <section className="block">
+              <h2 className="block-title">
+                This puff <span className="live-dot" aria-hidden="true" /> <span className="block-sub">live</span>
+              </h2>
+              <Feed
+                events={puff.events}
+                since={puff.startedAt}
+                order="newest"
+                onRemove={onRemove}
+                emptyText="No entries yet. Add a mood or note, and we’ll mark the time."
               />
-              <button type="button" className="btn btn-secondary" onClick={submitNote} disabled={!note.trim()}>
-                Add note
-              </button>
-            </div>
-          </section>
-
-          <section className="block">
-            <h2 className="block-title">
-              This puff <span className="live-dot" aria-hidden="true" /> <span className="block-sub">live</span>
-            </h2>
-            <Feed
-              events={puff.events}
-              since={puff.startedAt}
-              order="newest"
-              onRemove={onRemove}
-              emptyText="No entries yet. Add a mood or note, and we’ll mark the time."
-            />
-          </section>
-
-        </>) : <PuffSummary key={selected.n} puff={selected} number={session.puffs.indexOf(selected) + 1} />}
+            </section>
+          </>
+        ) : (
+          <PuffSummary key={selected.n} puff={selected} number={session.puffs.indexOf(selected) + 1} />
+        )}
       </div>
 
       <footer className="live-foot">
@@ -175,11 +194,18 @@ export function LiveScreen({
           className="link link-danger"
           disabled={puffCount === 1}
           aria-describedby={puffCount === 1 ? 'discard-puff-help' : undefined}
-          onClick={() => { setDiscardError(''); onOpenDialog({ name: 'discard', id: session.id, puff: selected.n }) }}
+          onClick={() => {
+            setDiscardError('')
+            onOpenDialog({ name: 'discard', id: session.id, puff: selected.n })
+          }}
         >
           Discard Puff
         </button>
-        {puffCount === 1 && <p id="discard-puff-help" className="block-copy">Keep at least one puff while the session is active. You can delete the session from History after finishing.</p>}
+        {puffCount === 1 && (
+          <p id="discard-puff-help" className="block-copy">
+            Keep at least one puff while the session is active. You can delete the session from History after finishing.
+          </p>
+        )}
       </footer>
 
       <div className="actionbar">
@@ -187,23 +213,45 @@ export function LiveScreen({
           <button type="button" className="btn btn-primary btn-xl" onClick={another}>
             <AppLogo /> Another puff
           </button>
-          <button type="button" className="btn btn-secondary btn-xl" onClick={() => onOpenDialog({ name: 'finish', id: session.id })}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-xl"
+            onClick={() => onOpenDialog({ name: 'finish', id: session.id })}
+          >
             Finish session
           </button>
         </div>
       </div>
-      <dialog ref={discardDialog} className="confirm-dialog" aria-labelledby="discard-puff-title" aria-describedby="discard-puff-copy"
-        onCancel={e => { e.preventDefault(); if (!discarding) onCloseDialog() }}>
+      <dialog
+        ref={discardDialog}
+        className="confirm-dialog"
+        aria-labelledby="discard-puff-title"
+        aria-describedby="discard-puff-copy"
+        onCancel={e => {
+          e.preventDefault()
+          if (!discarding) onCloseDialog()
+        }}
+      >
         <h2 id="discard-puff-title">Discard puff {session.puffs.findIndex(p => p.n === confirmDiscard) + 1}?</h2>
-        <p id="discard-puff-copy">This puff and all its moods and notes will be permanently removed.
+        <p id="discard-puff-copy">
+          This puff and all its moods and notes will be permanently removed.
           {confirmDiscard === puff.n && puffCount > 1
             ? ` You’ll continue from puff ${puffCount - 1}.`
-            : ' Your current puff will keep running.'}</p>
+            : ' Your current puff will keep running.'}
+        </p>
         <div className="data-actions">
-          <button type="button" className="btn btn-ghost" autoFocus disabled={discarding} onClick={onCloseDialog}>Keep puff</button>
-          <button type="button" className="btn btn-danger" disabled={discarding} onClick={() => void discard()}>{discarding ? 'Discarding…' : 'Discard Puff'}</button>
+          <button type="button" className="btn btn-ghost" autoFocus disabled={discarding} onClick={onCloseDialog}>
+            Keep puff
+          </button>
+          <button type="button" className="btn btn-danger" disabled={discarding} onClick={() => void discard()}>
+            {discarding ? 'Discarding…' : 'Discard Puff'}
+          </button>
         </div>
-        {discardError && <p className="sync-error" role="alert">{discardError}</p>}
+        {discardError && (
+          <p className="sync-error" role="alert">
+            {discardError}
+          </p>
+        )}
       </dialog>
       {confirmDone && <FinishSessionDialog session={session} onDone={onDone} onCloseDialog={onCloseDialog} />}
     </div>

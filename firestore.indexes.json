@@ -1,6 +1,4 @@
 {
   "indexes": [],
-  "fieldOverrides": [
-    { "collectionGroup": "events", "fieldPath": "event", "indexes": [] }
-  ]
+  "fieldOverrides": [{ "collectionGroup": "events", "fieldPath": "event", "indexes": [] }]
 }

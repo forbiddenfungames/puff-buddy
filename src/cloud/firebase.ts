@@ -1,7 +1,12 @@
 import { initializeApp } from 'firebase/app'
 import {
-  browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence,
-  indexedDBLocalPersistence, inMemoryPersistence, initializeAuth, setPersistence,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
+  inMemoryPersistence,
+  initializeAuth,
+  setPersistence,
 } from 'firebase/auth'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
@@ -23,8 +28,11 @@ export const auth = initializeAuth(app, {
 // tab storage. The SDK removes its own previous entry during setPersistence.
 export async function applyTabPersistence(client: typeof auth) {
   await client.authStateReady()
-  try { await setPersistence(client, browserSessionPersistence) }
-  catch { await setPersistence(client, inMemoryPersistence) }
+  try {
+    await setPersistence(client, browserSessionPersistence)
+  } catch {
+    await setPersistence(client, inMemoryPersistence)
+  }
 }
 
 export { syncError } from './syncError'

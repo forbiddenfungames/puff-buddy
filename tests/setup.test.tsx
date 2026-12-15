@@ -21,18 +21,28 @@ test('grams reject incomplete, nonpositive and malformed amounts instead of savi
   }
 })
 
-const history: Session[] = [{
-  id: 'saved', date: '2026-12-06', startedAt: 2000, endedAt: 3000, puffs: [],
-  strain: { name: 'Old Strain', type: 'hybrid' }, grams: 0.88,
-}]
+const history: Session[] = [
+  {
+    id: 'saved',
+    date: '2026-12-06',
+    startedAt: 2000,
+    endedAt: 3000,
+    puffs: [],
+    strain: { name: 'Old Strain', type: 'hybrid' },
+    grams: 0.88,
+  },
+]
 
 const storage = new Map<string, string>()
 beforeEach(() => {
   storage.clear()
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
-  } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
+  })
 })
 
 function setup(sessions: Session[] = [], userId?: string) {
@@ -101,7 +111,12 @@ test('3.5 g is available only as a manually entered amount', () => {
 })
 
 test('the last entered amount stays selected in ascending numeric order', () => {
-  for (const [grams, position] of [['0.1', 0], ['0,37', 1], ['1.75', 4], ['10', 5]] as const) {
+  for (const [grams, position] of [
+    ['0.1', 0],
+    ['0,37', 1],
+    ['1.75', 4],
+    ['10', 5],
+  ] as const) {
     saveSetupDraft({ grams })
     const buttons = [...setup().matchAll(/aria-pressed="(true|false)">([\d.]+) g<\/button>/g)]
     assert.equal(buttons[position][1], 'true', grams)
@@ -145,7 +160,12 @@ test('broken or blocked storage leaves a usable form', () => {
   saveSetupDraft({ grams: '1' })
   for (const key of storage.keys()) storage.set(key, '{')
   assert.match(setup(), /role="combobox"/)
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('blocked')
+    },
+  })
   assert.doesNotThrow(() => saveSetupDraft({ grams: '1' }))
   assert.match(setup(), /role="combobox"/)
 })

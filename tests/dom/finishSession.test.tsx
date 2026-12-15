@@ -16,16 +16,32 @@ const minutes = (n: number) => n * 60_000
 function session(ago: number, quiet: number): Session {
   const startedAt = Date.now() - minutes(ago)
   return {
-    id: 'live', date: '2026-10-10', strain: { name: 'Blue Dream', type: 'hybrid' }, grams: 0.5, startedAt,
-    puffs: [{ n: 1, startedAt, events: [{ id: 'note', at: Date.now() - minutes(quiet), kind: 'note', text: 'last entry' }] }],
+    id: 'live',
+    date: '2026-10-10',
+    strain: { name: 'Blue Dream', type: 'hybrid' },
+    grams: 0.5,
+    startedAt,
+    puffs: [
+      { n: 1, startedAt, events: [{ id: 'note', at: Date.now() - minutes(quiet), kind: 'note', text: 'last entry' }] },
+    ],
   }
 }
 
 function openDialog(live: Session, onDone: (endedAt?: number) => boolean | Promise<boolean> = () => true) {
   const calls: (number | undefined)[] = []
   let closed = 0
-  render(<FinishSessionDialog session={live} onCloseDialog={() => { closed++ }}
-    onDone={endedAt => { calls.push(endedAt); return onDone(endedAt) }} />)
+  render(
+    <FinishSessionDialog
+      session={live}
+      onCloseDialog={() => {
+        closed++
+      }}
+      onDone={endedAt => {
+        calls.push(endedAt)
+        return onDone(endedAt)
+      }}
+    />,
+  )
   return { calls, closed: () => closed, lastActivity: live.puffs[0].events[0].at }
 }
 
@@ -110,7 +126,10 @@ test('a failed save keeps the dialog open with the reason', async () => {
     return false
   })
   await user.click(endSession())
-  assert.equal(screen.getByRole('alert').textContent, 'The session could not be ended. Check your connection and try again.')
+  assert.equal(
+    screen.getByRole('alert').textContent,
+    'The session could not be ended. Check your connection and try again.',
+  )
 
   outcome = 'thrown'
   await user.click(endSession())

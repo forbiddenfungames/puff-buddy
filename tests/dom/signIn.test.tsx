@@ -7,10 +7,14 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 mock.module(new URL('../../src/cloud/AccountTracker.tsx', import.meta.url).href, {
-  defaultExport: ({ auth }: { auth: AuthState }) => <main>
-    <h1>Journal of {auth.user?.email}</h1>
-    <button type="button" onClick={() => void auth.logout()}>Sign out</button>
-  </main>,
+  defaultExport: ({ auth }: { auth: AuthState }) => (
+    <main>
+      <h1>Journal of {auth.user?.email}</h1>
+      <button type="button" onClick={() => void auth.logout()}>
+        Sign out
+      </button>
+    </main>
+  ),
 })
 const { useAuth } = await import('../../src/cloud/useAuth')
 const { default: App } = await import('../../src/App')
@@ -20,8 +24,11 @@ afterEach(resetCloud)
 
 const guestJournal = '{"version":1,"active":null,"sessions":[]}'
 const accountData = (uid: string) => [
-  `puff-tracker.setup.v1.account.${uid}`, `puff-buddy.note-policy.${uid}`,
-  `puff-tracker.v1.pending.${uid}`, `puff-tracker.v1.backup.${uid}`, `puff-buddy.offline-sessions.v1:${uid}:1`,
+  `puff-tracker.setup.v1.account.${uid}`,
+  `puff-buddy.note-policy.${uid}`,
+  `puff-tracker.v1.pending.${uid}`,
+  `puff-tracker.v1.backup.${uid}`,
+  `puff-buddy.offline-sessions.v1:${uid}:1`,
 ]
 /** Fills this browser with data for a guest and two accounts. */
 function fillBrowser() {
@@ -37,7 +44,15 @@ async function openAuth(uid?: string) {
   if (uid) google.client.currentUser = person(uid)
   const { result } = renderHook(() => useAuth())
   await settle()
-  return { get state() { return result.current }, get uid() { return result.current.user?.uid }, run: (action: (auth: AuthState) => Promise<void>) => act(() => action(result.current)) }
+  return {
+    get state() {
+      return result.current
+    },
+    get uid() {
+      return result.current.user?.uid
+    },
+    run: (action: (auth: AuthState) => Promise<void>) => act(() => action(result.current)),
+  }
 }
 
 test('a first visit is signed out, and signing in always offers a choice of account', async () => {
@@ -51,11 +66,15 @@ test('a first visit is signed out, and signing in always offers a choice of acco
 })
 
 for (const [code, message] of [
-  ['auth/popup-closed-by-user', /cancelled/], ['auth/popup-blocked', /Allow pop-ups/], ['auth/network-request-failed', /connection is needed/],
+  ['auth/popup-closed-by-user', /cancelled/],
+  ['auth/popup-blocked', /Allow pop-ups/],
+  ['auth/network-request-failed', /connection is needed/],
 ] as const) {
   test(`sign-in ending with ${code} explains why and can be tried again`, async () => {
     const auth = await openAuth()
-    google.popup = () => { throw failure(code) }
+    google.popup = () => {
+      throw failure(code)
+    }
     await auth.run(a => a.login())
     assert.match(auth.state.error, message)
     assert.equal(auth.uid, undefined)
@@ -70,12 +89,16 @@ for (const [code, message] of [
 
 test('a second tap while the sign-in window is open does not open another', async () => {
   const auth = await openAuth()
-  await auth.run(async a => { await Promise.all([a.login(), a.login()]) })
+  await auth.run(async a => {
+    await Promise.all([a.login(), a.login()])
+  })
   assert.equal(calls.length, 1)
 })
 
 test('a browser that cannot restore logins reports it instead of loading forever', async () => {
-  google.persistence = async () => { throw new Error('Storage is blocked.') }
+  google.persistence = async () => {
+    throw new Error('Storage is blocked.')
+  }
   const auth = await openAuth('alice')
   assert.equal(auth.state.loading, false)
   assert.equal(auth.state.error, 'Storage is blocked.')
@@ -104,7 +127,16 @@ test('Forget this device clears everything of this account and nothing of anyone
 })
 
 test('one failed cleanup step is reported and does not stop the others', async () => {
-  for (const breakStep of [() => { database.close = async () => { throw new Error('in use') } }, () => { keyStorage.available = false }]) {
+  for (const breakStep of [
+    () => {
+      database.close = async () => {
+        throw new Error('in use')
+      }
+    },
+    () => {
+      keyStorage.available = false
+    },
+  ]) {
     fillBrowser()
     breakStep()
     const auth = await openAuth('alice')
@@ -119,7 +151,12 @@ test('one failed cleanup step is reported and does not stop the others', async (
 test('deleting the account verifies, erases the cloud data, then removes the login', async () => {
   fillBrowser()
   const auth = await openAuth('alice')
-  await auth.run(a => a.deleteAccount(async () => { calls.push('erase records'); return true }))
+  await auth.run(a =>
+    a.deleteAccount(async () => {
+      calls.push('erase records')
+      return true
+    }),
+  )
   assert.deepEqual(calls, ['verify alice', 'erase records', 'delete login alice', 'close and clear database'])
   assert.equal(auth.uid, undefined)
   assert.deepEqual(kept('alice'), [])
@@ -128,8 +165,15 @@ test('deleting the account verifies, erases the cloud data, then removes the log
 test('a cancelled or unfinished deletion keeps the account signed in with its data', async () => {
   fillBrowser()
   const auth = await openAuth('alice')
-  google.popup = () => { throw failure('auth/popup-closed-by-user') }
-  await auth.run(a => a.deleteAccount(async () => { calls.push('erase records'); return true }))
+  google.popup = () => {
+    throw failure('auth/popup-closed-by-user')
+  }
+  await auth.run(a =>
+    a.deleteAccount(async () => {
+      calls.push('erase records')
+      return true
+    }),
+  )
   assert.deepEqual(calls, ['verify alice'], 'nothing is erased without confirmation')
   assert.match(auth.state.error, /cancelled/)
 
@@ -138,7 +182,9 @@ test('a cancelled or unfinished deletion keeps the account signed in with its da
   assert.match(auth.state.error, /Account deletion did not finish/)
   assert.ok(!calls.includes('delete login alice'))
 
-  google.deleteUser = async () => { throw new Error('server error') }
+  google.deleteUser = async () => {
+    throw new Error('server error')
+  }
   await auth.run(a => a.deleteAccount(async () => true))
   assert.match(auth.state.error, /Cloud records were erased\. Retry Delete account/)
   assert.equal(auth.uid, 'alice')
@@ -148,7 +194,10 @@ test('a cancelled or unfinished deletion keeps the account signed in with its da
 test('confirming the account fails if another account took its place', async () => {
   const auth = await openAuth('alice')
   await auth.run(a => a.confirmAccount())
-  google.popup = () => { google.client.currentUser = person('bob'); return person('bob') }
+  google.popup = () => {
+    google.client.currentUser = person('bob')
+    return person('bob')
+  }
   await auth.run(a => assert.rejects(a.confirmAccount(), /Your account changed/))
   await auth.run(a => assert.rejects(a.confirmAccount(), /Sign in again/))
 })
@@ -186,10 +235,21 @@ test('the app moves between the guest journal and the account journal', async ()
 test('guest entries that could not be saved are still there after signing in and out', async () => {
   const user = userEvent.setup()
   const started = 1_790_000_000_000
-  localStorage.setItem('puff-tracker.v1', JSON.stringify({ version: 1, sessions: [], active: {
-    id: 'guest', date: '2026-09-21', strain: { name: 'Garden Mix', type: 'unknown', custom: true }, grams: 1,
-    startedAt: started, puffs: [{ n: 1, startedAt: started, events: [] }],
-  } }))
+  localStorage.setItem(
+    'puff-tracker.v1',
+    JSON.stringify({
+      version: 1,
+      sessions: [],
+      active: {
+        id: 'guest',
+        date: '2026-09-21',
+        strain: { name: 'Garden Mix', type: 'unknown', custom: true },
+        grams: 1,
+        startedAt: started,
+        puffs: [{ n: 1, startedAt: started, events: [] }],
+      },
+    }),
+  )
   render(<App />)
   await screen.findByRole('heading', { name: 'Garden Mix', level: 1 })
   localStorage.setItem('puff-tracker.v1', guestJournal)

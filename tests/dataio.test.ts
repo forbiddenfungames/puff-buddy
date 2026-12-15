@@ -13,24 +13,37 @@ const note = { id: 'note', kind: 'note' as const, text: 'felt <calm>', at: 3000 
 const mood = { id: 'mood', kind: 'mood' as const, emoji: '😌', label: 'Relaxed', at: 2000 }
 const puff = { n: 1, startedAt: 1000, endedAt: 4000, events: [mood, note] }
 const session: Session = {
-  id: 'legacy/雪 #4', date: '2024-02-29', strain: { name: 'Test', type: 'hybrid' }, grams: 0.5,
-  startedAt: 1000, endedAt: 4000, puffs: [puff],
+  id: 'legacy/雪 #4',
+  date: '2024-02-29',
+  strain: { name: 'Test', type: 'hybrid' },
+  grams: 0.5,
+  startedAt: 1000,
+  endedAt: 4000,
+  puffs: [puff],
 }
 
 test('legacy arrays, original envelopes and edited backups preserve event identities', () => {
   const edited = { ...session, lastPuff: 5, puffs: [{ ...puff, n: 4 }] }
   const exported = exportJSON({ version: 1, active: null, sessions: [edited] })
   assert.equal(JSON.parse(exported).app, 'puff-tracker')
-  for (const raw of [JSON.stringify([edited]), JSON.stringify({ sessions: [edited] }), exported,
-    ...['puff-tracker', 'sesh'].map(app => JSON.stringify({ app, version: 1, sessions: [edited] }))]) {
+  for (const raw of [
+    JSON.stringify([edited]),
+    JSON.stringify({ sessions: [edited] }),
+    exported,
+    ...['puff-tracker', 'sesh'].map(app => JSON.stringify({ app, version: 1, sessions: [edited] })),
+  ]) {
     assert.deepEqual(parseImport(raw), { sessions: [edited], active: null })
   }
 })
 
 test('invalid calendar dates and out-of-range timestamps are rejected before rendering', () => {
   const invalid = [
-    { date: '2025-02-29' }, { date: 'not a date' }, { startedAt: 1e18 }, { endedAt: -1e18 },
-    { puffs: [{ ...puff, startedAt: -1e18 }] }, { puffs: [{ ...puff, endedAt: 1e18 }] },
+    { date: '2025-02-29' },
+    { date: 'not a date' },
+    { startedAt: 1e18 },
+    { endedAt: -1e18 },
+    { puffs: [{ ...puff, startedAt: -1e18 }] },
+    { puffs: [{ ...puff, endedAt: 1e18 }] },
     { puffs: [{ ...puff, events: [{ ...note, at: 1e18 }] }] },
   ]
   for (const change of invalid) {
@@ -40,8 +53,12 @@ test('invalid calendar dates and out-of-range timestamps are rejected before ren
 
 test('malformed nested fields and IDs cannot hide extra data or overwrite other entries', () => {
   const invalid = [
-    { id: '   ' }, { id: '\ud800' }, { id: 'bad\nid' }, { puffs: [null], lastPuff: 1 },
-    { strain: { ...session.strain, custom: 'false' } }, { strain: { ...session.strain, extra: { private: true } } },
+    { id: '   ' },
+    { id: '\ud800' },
+    { id: 'bad\nid' },
+    { puffs: [null], lastPuff: 1 },
+    { strain: { ...session.strain, custom: 'false' } },
+    { strain: { ...session.strain, extra: { private: true } } },
     { puffs: [{ ...puff, events: [note, { ...note, text: 'different' }] }] },
     { puffs: [{ ...puff, events: [{ ...note, groupId: {} }] }] },
     { puffs: [{ ...puff, events: [{ ...mood, text: 'unexpected note' }] }] },
@@ -52,8 +69,14 @@ test('malformed nested fields and IDs cannot hide extra data or overwrite other 
     assert.throws(() => parseImport(JSON.stringify([{ ...session, ...change }])), /invalid session/)
   }
   assert.throws(() => parseImport(JSON.stringify([session, session])), /duplicate/i)
-  assert.throws(() => parseImport(JSON.stringify({ sessions: [session], active: { ...session, endedAt: undefined } })), /duplicate/i)
-  assert.throws(() => parseImport(JSON.stringify({ sessions: [], active: { ...session, puffs: [] } })), /invalid session/)
+  assert.throws(
+    () => parseImport(JSON.stringify({ sessions: [session], active: { ...session, endedAt: undefined } })),
+    /duplicate/i,
+  )
+  assert.throws(
+    () => parseImport(JSON.stringify({ sessions: [], active: { ...session, puffs: [] } })),
+    /invalid session/,
+  )
 })
 
 test('encoded session, puff and event IDs must fit before any cloud writes begin', () => {
@@ -92,26 +115,46 @@ test('JSON indentation alone cannot push a restorable journal over the file limi
 })
 
 test('all journal inputs accept up to the size their own backup can restore', () => {
-  const setup = renderToStaticMarkup(createElement(StrainPicker, {
-    value: null, sessions: [], query: '', onChange: () => {}, onQueryChange: () => {},
-  }))
+  const setup = renderToStaticMarkup(
+    createElement(StrainPicker, {
+      value: null,
+      sessions: [],
+      query: '',
+      onChange: () => {},
+      onQueryChange: () => {},
+    }),
+  )
   const active = { ...session, endedAt: undefined, puffs: [{ ...puff, endedAt: undefined }] }
-  const live = renderToStaticMarkup(createElement(LiveScreen, {
-    session: active, onOpenDialog: () => {}, onCloseDialog: () => {}, onMood: () => {}, onNote: () => {},
-    onRemove: () => {}, onAnother: () => {}, onDone: () => true, onDiscardPuff: () => true,
-  }))
+  const live = renderToStaticMarkup(
+    createElement(LiveScreen, {
+      session: active,
+      onOpenDialog: () => {},
+      onCloseDialog: () => {},
+      onMood: () => {},
+      onNote: () => {},
+      onRemove: () => {},
+      onAnother: () => {},
+      onDone: () => true,
+      onDiscardPuff: () => true,
+    }),
+  )
   const strainLimit = Number(setup.match(/<input[^>]*maxlength="(\d+)"/i)?.[1])
   const noteLimits = Array.from(live.matchAll(/<textarea[^>]*maxlength="(\d+)"/gi), match => Number(match[1]))
   assert.ok(strainLimit > 0)
   assert.equal(noteLimits.length, 2)
   assert.equal(noteLimits[0], noteLimits[1])
   const large = {
-    ...active, strain: { name: 'Y'.repeat(strainLimit), type: 'unknown' as const, custom: true },
+    ...active,
+    strain: { name: 'Y'.repeat(strainLimit), type: 'unknown' as const, custom: true },
     puffs: [{ ...active.puffs[0], events: [{ ...note, text: '雪'.repeat(noteLimits[0]) }] }],
   }
-  assert.deepEqual(parseImport(exportJSON({ version: 1, active: large, sessions: [] })).active,
-    JSON.parse(JSON.stringify(large)))
-  assert.throws(() => parseImport(JSON.stringify([{ ...large, strain: { ...large.strain, name: large.strain.name + 'x' } }])))
+  assert.deepEqual(
+    parseImport(exportJSON({ version: 1, active: large, sessions: [] })).active,
+    JSON.parse(JSON.stringify(large)),
+  )
+  assert.throws(() =>
+    parseImport(JSON.stringify([{ ...large, strain: { ...large.strain, name: large.strain.name + 'x' } }])),
+  )
   large.puffs[0].events[0].text += 'x'
   assert.throws(() => parseImport(JSON.stringify([large])))
 })
@@ -124,12 +167,24 @@ test('existing oversized guest records stay accessible without allowing malforme
 })
 
 test('spreadsheet exports neutralize formulas in all text fields and keep CSV quoting intact', () => {
-  const unsafe = { ...session, id: '=1+1', strain: { ...session.strain, name: '+test' },
-    puffs: [{ ...puff, events: [{ ...mood, emoji: '@test', label: '-test' }, { ...note, text: ' \t=SUM(1,2)"' }] }] }
+  const unsafe = {
+    ...session,
+    id: '=1+1',
+    strain: { ...session.strain, name: '+test' },
+    puffs: [
+      {
+        ...puff,
+        events: [
+          { ...mood, emoji: '@test', label: '-test' },
+          { ...note, text: ' \t=SUM(1,2)"' },
+        ],
+      },
+    ],
+  }
   const [, moodRow, noteRow] = sessionsToCSV([unsafe]).trim().split('\r\n')
   assert.ok(moodRow.startsWith("'=1+1,2024-02-29,'+test,hybrid,0.5,"))
   assert.ok(moodRow.endsWith(",mood,'@test,'-test,"))
-  assert.ok(noteRow.endsWith(",note,,,\"' \t=SUM(1,2)\"\"\""))
+  assert.ok(noteRow.endsWith(',note,,,"\' \t=SUM(1,2)"""'))
   for (const text of ['=1+2', '\t@test', '\ttext', '  +1', '\uFEFF-10', '＝1+1']) {
     const csv = sessionsToCSV([{ ...session, puffs: [{ ...puff, events: [{ ...note, text }] }] }])
     assert.ok(csv.includes(",note,,,'" + text + '\r\n'))
@@ -138,7 +193,18 @@ test('spreadsheet exports neutralize formulas in all text fields and keep CSV qu
 })
 
 test('readable copies keep a separate line per mood and note from the same popup', () => {
-  const grouped = { ...session, puffs: [{ ...puff, events: [{ ...mood, groupId: 'popup' }, { ...note, groupId: 'popup' }] }] }
+  const grouped = {
+    ...session,
+    puffs: [
+      {
+        ...puff,
+        events: [
+          { ...mood, groupId: 'popup' },
+          { ...note, groupId: 'popup' },
+        ],
+      },
+    ],
+  }
   for (const blocks of [sessionBlocks(grouped), historyBlocks([grouped])]) {
     assert.match(toMarkdown(blocks), /- \+0:01 😌 Relaxed\n- \+0:02 📝 felt <calm>/)
     assert.ok(toHTML(blocks).includes('<li>+0:02 📝 felt &lt;calm&gt;</li>'))

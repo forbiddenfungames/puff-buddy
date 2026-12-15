@@ -18,6 +18,7 @@ export function resolveProject(env: Record<string, string | undefined>) {
   }
   const values = Object.values(config)
   if (!values.some(Boolean)) return projectConfig
-  if (!values.every(Boolean)) throw new Error('Incomplete Firebase project configuration. Set all four project variables together.')
+  if (!values.every(Boolean))
+    throw new Error('Incomplete Firebase project configuration. Set all four project variables together.')
   return config
 }

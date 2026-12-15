@@ -8,8 +8,13 @@ import { SessionTimeline } from '../components/SessionTimeline'
 import { ShareSessionDialog } from '../components/ShareSessionDialog'
 import type { useCloudStore } from '../cloud/useCloudStore'
 import {
-  commitHistorySearch, emptyHistorySearch, historyStrainSuggestions, searchHistory,
-  searchTerms, sessionSearchIndex, type HistorySearch,
+  commitHistorySearch,
+  emptyHistorySearch,
+  historyStrainSuggestions,
+  searchHistory,
+  searchTerms,
+  sessionSearchIndex,
+  type HistorySearch,
 } from '../historySearch'
 import type { HistoryTab } from '../navigation'
 import { defaultStrainSort, historyStrainName, nextStrainSort, sessionMoods } from '../stats'
@@ -22,27 +27,40 @@ const cardsPerPage = 20
 type CloudJournal = ReturnType<typeof useCloudStore>
 
 function SessionContents({ session, terms }: { session: Session; terms: RegExp[] }) {
-  const notes = session.puffs.flatMap(p => p.events
-    .filter(e => e.kind === 'note')
-    .map((note, i) => ({ note, key: `${p.n}:${i}:${note.id}` })))
+  const notes = session.puffs
+    .flatMap(p => p.events.filter(e => e.kind === 'note').map((note, i) => ({ note, key: `${p.n}:${i}:${note.id}` })))
     .sort((a, b) => a.note.at - b.note.at)
-  return <>
-    {session.puffs.length > 0 && <SessionTimeline session={session} terms={terms} />}
-    <MoodTotals totals={sessionMoods(session)} terms={terms} />
-    {notes.length > 0 && (
-      <ol className="card-notes" aria-label="Session notes">
-        {notes.map(({ note, key }) => (
-          <li key={key}>
-            <time className="mono" dateTime={new Date(note.at).toJSON() ?? undefined}><SearchHighlight text={fmtClock(note.at)} terms={terms} /></time>
-            <span><SearchHighlight text={note.text} terms={terms} /></span>
-          </li>
-        ))}
-      </ol>
-    )}
-  </>
+  return (
+    <>
+      {session.puffs.length > 0 && <SessionTimeline session={session} terms={terms} />}
+      <MoodTotals totals={sessionMoods(session)} terms={terms} />
+      {notes.length > 0 && (
+        <ol className="card-notes" aria-label="Session notes">
+          {notes.map(({ note, key }) => (
+            <li key={key}>
+              <time className="mono" dateTime={new Date(note.at).toJSON() ?? undefined}>
+                <SearchHighlight text={fmtClock(note.at)} terms={terms} />
+              </time>
+              <span>
+                <SearchHighlight text={note.text} terms={terms} />
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  )
 }
 
-function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSession, journalCached }: {
+function SessionCard({
+  session,
+  terms,
+  details,
+  onOpenActive,
+  onEdit,
+  watchSession,
+  journalCached,
+}: {
   session: Session | SessionSummary
   terms: RegExp[]
   details?: string[]
@@ -63,13 +81,24 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSessi
   useEffect(() => {
     if (!preview || !showDetail || !watchSession) return
     let active = true
-    setError(''); setLoaded(undefined)
-    const stop = watchSession(session.id, (record, fromCache) => {
-      if (!active) return
-      setLoaded(record); setCached(fromCache)
-      setError(!record && !fromCache ? 'This session is no longer in History.' : '')
-    }, message => { if (active) setError(message) })
-    return () => { active = false; stop() }
+    setError('')
+    setLoaded(undefined)
+    const stop = watchSession(
+      session.id,
+      (record, fromCache) => {
+        if (!active) return
+        setLoaded(record)
+        setCached(fromCache)
+        setError(!record && !fromCache ? 'This session is no longer in History.' : '')
+      },
+      message => {
+        if (active) setError(message)
+      },
+    )
+    return () => {
+      active = false
+      stop()
+    }
   }, [session.id, preview, showDetail, watchSession, retry])
   const full = 'puffs' in session ? session : showDetail ? loaded : undefined
   const fromCache = preview ? cached : journalCached
@@ -78,7 +107,11 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSessi
   const puffCount = 'puffs' in session ? session.puffs.length : session.puffCount
   const active = !onEdit
   const prepareDetail = () => {
-    if (preview && !showDetail) { setLoaded(undefined); setCached(false); setError('') }
+    if (preview && !showDetail) {
+      setLoaded(undefined)
+      setCached(false)
+      setError('')
+    }
   }
   const date = fmtDate(session.date, { year: true })
   const clock = fmtClock(session.startedAt)
@@ -88,7 +121,9 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSessi
     <article className={active ? 'card history-active' : 'card'} aria-label={active ? 'Active session' : undefined}>
       <div className="card-top">
         {active ? (
-          <span className="history-active-label"><span className="live-dot" aria-hidden="true" /> <span>{highlight('Active session')}</span></span>
+          <span className="history-active-label">
+            <span className="live-dot" aria-hidden="true" /> <span>{highlight('Active session')}</span>
+          </span>
         ) : (
           <div className="card-when">
             <span>{highlight(date)}</span>
@@ -108,17 +143,43 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSessi
         )}
         {onEdit && (
           <div className="card-actions">
-            <button type="button" aria-label="Share session" title="Share session" aria-haspopup="dialog" onClick={() => {
-              prepareDetail(); setShareCached(false); setSharing(true)
-            }}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <button
+              type="button"
+              aria-label="Share session"
+              title="Share session"
+              aria-haspopup="dialog"
+              onClick={() => {
+                prepareDetail()
+                setShareCached(false)
+                setSharing(true)
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M8 10V1.5m-3 3 3-3 3 3M5 7H3a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2" />
               </svg>
             </button>
             <button type="button" aria-label="Edit session" title="Edit session" onClick={onEdit}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M2.5 10.5 10 3a2.12 2.12 0 0 1 3 3l-7.5 7.5L2 14l.5-3.5ZM8.75 4.25l3 3" />
               </svg>
             </button>
@@ -134,34 +195,77 @@ function SessionCard({ session, terms, details, onOpenActive, onEdit, watchSessi
           <span>{highlight(TYPE_LABEL[session.strain.type])}</span>
         </span>
         <span className="sep">·</span>
-        <span>{highlight(plural(puffCount, 'puff'))}{active && ' so far'}</span>
+        <span>
+          {highlight(plural(puffCount, 'puff'))}
+          {active && ' so far'}
+        </span>
         <span className="sep">·</span>
         <span>{highlight(`${session.grams} g`)}</span>
       </div>
       {details && details.length > 0 && (
-        <div className="card-meta">{details.map(text => <span key={text}>{highlight(text)}</span>)}</div>
+        <div className="card-meta">
+          {details.map(text => (
+            <span key={text}>{highlight(text)}</span>
+          ))}
+        </div>
       )}
-      {active && <p className="history-active-started">Started {highlight(date)} at <span className="mono">{highlight(clock)}</span></p>}
-      {preview && <button type="button" className="link" aria-expanded={expanded} onClick={() => {
-        prepareDetail(); setExpanded(open => !open)
-      }}>
-        {expanded ? 'Hide timeline and notes' : 'Show timeline and notes'}
-      </button>}
-      {preview && showDetail && (error ? <p role="alert">{error} <button type="button" className="link" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
-        : !full && <p role="status">{cached ? 'Reconnect to load this session’s timeline and notes.' : 'Loading session details…'}</p>)}
-      {full && fromCache && (expanded || sharing) && <p className="data-copy" role="status">
-        Cached session details may be missing puffs, moods, or notes.
-      </p>}
+      {active && (
+        <p className="history-active-started">
+          Started {highlight(date)} at <span className="mono">{highlight(clock)}</span>
+        </p>
+      )}
+      {preview && (
+        <button
+          type="button"
+          className="link"
+          aria-expanded={expanded}
+          onClick={() => {
+            prepareDetail()
+            setExpanded(open => !open)
+          }}
+        >
+          {expanded ? 'Hide timeline and notes' : 'Show timeline and notes'}
+        </button>
+      )}
+      {preview &&
+        showDetail &&
+        (error ? (
+          <p role="alert">
+            {error}{' '}
+            <button type="button" className="link" onClick={() => setRetry(n => n + 1)}>
+              Retry
+            </button>
+          </p>
+        ) : (
+          !full && (
+            <p role="status">
+              {cached ? 'Reconnect to load this session’s timeline and notes.' : 'Loading session details…'}
+            </p>
+          )
+        ))}
+      {full && fromCache && (expanded || sharing) && (
+        <p className="data-copy" role="status">
+          Cached session details may be missing puffs, moods, or notes.
+        </p>
+      )}
       {full && (!preview || expanded) && <SessionContents session={full} terms={terms} />}
       {onOpenActive && (
         <button type="button" className="link history-active-link" onClick={onOpenActive}>
           Back to active session <span aria-hidden="true">→</span>
         </button>
       )}
-      {sharing && (!shareReady || !full) && <div className="data-actions">
-        {full && fromCache && !detailFailed && <button type="button" className="link" onClick={() => setShareCached(true)}>Share cached copy</button>}
-        <button type="button" className="link" onClick={() => setSharing(false)}>Cancel sharing</button>
-      </div>}
+      {sharing && (!shareReady || !full) && (
+        <div className="data-actions">
+          {full && fromCache && !detailFailed && (
+            <button type="button" className="link" onClick={() => setShareCached(true)}>
+              Share cached copy
+            </button>
+          )}
+          <button type="button" className="link" onClick={() => setSharing(false)}>
+            Cancel sharing
+          </button>
+        </div>
+      )}
       {sharing && shareReady && full && <ShareSessionDialog session={full} onClose={() => setSharing(false)} />}
     </article>
   )
@@ -181,7 +285,11 @@ interface SessionListProps {
   cached?: boolean
 }
 
-export function HistoryScreen({ tab = 'sessions', onTabChange, ...list }: SessionListProps & {
+export function HistoryScreen({
+  tab = 'sessions',
+  onTabChange,
+  ...list
+}: SessionListProps & {
   tab?: HistoryTab
   onTabChange: (tab: HistoryTab) => void
 }) {
@@ -202,8 +310,14 @@ export function HistoryScreen({ tab = 'sessions', onTabChange, ...list }: Sessio
       <p className="lede">Which one made that album sound so good?</p>
       <div ref={tabs} className="history-tabs" role="tablist" aria-label="History">
         {(['sessions', 'statistics'] as const).map(value => (
-          <button key={value} type="button" role="tab" id={`${id}-${value}`} aria-selected={tab === value}
-            aria-controls={`${id}-panel`} tabIndex={tab === value ? 0 : -1}
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`${id}-${value}`}
+            aria-selected={tab === value}
+            aria-controls={`${id}-panel`}
+            tabIndex={tab === value ? 0 : -1}
             onClick={() => onTabChange(value)}
             onKeyDown={event => {
               if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -212,32 +326,68 @@ export function HistoryScreen({ tab = 'sessions', onTabChange, ...list }: Sessio
               if (event.key === 'Home') onTabChange('sessions')
               else if (event.key === 'End') onTabChange('statistics')
               else onTabChange(value === 'sessions' ? 'statistics' : 'sessions')
-            }}>
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              {value === 'sessions' ? <path d="M3 5h.5M7 5h10M3 10h.5M7 10h10M3 15h.5M7 15h10" /> : <path d="M4 16V9m6 7V3m6 13v-5" strokeWidth="3" />}
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            >
+              {value === 'sessions' ? (
+                <path d="M3 5h.5M7 5h10M3 10h.5M7 10h10M3 15h.5M7 15h10" />
+              ) : (
+                <path d="M4 16V9m6 7V3m6 13v-5" strokeWidth="3" />
+              )}
             </svg>
             {value === 'sessions' ? 'Sessions' : 'Statistics'}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} tabIndex={tab === 'statistics' ? 0 : undefined}>
+      <div
+        role="tabpanel"
+        id={`${id}-panel`}
+        aria-labelledby={`${id}-${tab}`}
+        tabIndex={tab === 'statistics' ? 0 : undefined}
+      >
         {tab === 'statistics' && list.journalLoaded === false ? (
           <p role="status">{list.cached ? 'Reconnect to see all-time statistics.' : 'Loading all-time statistics…'}</p>
         ) : tab === 'statistics' ? (
-          <HistoryStatistics sessions={list.store.sessions} sort={sort} cached={list.cached}
+          <HistoryStatistics
+            sessions={list.store.sessions}
+            sort={sort}
+            cached={list.cached}
             onSort={key => setSort(current => nextStrainSort(current, key))}
             onSelectStrain={name => {
               list.onSearchChange(emptyHistorySearch)
               list.onStrainChange(name)
-            }} />
-        ) : <SessionList {...list} />}
+            }}
+          />
+        ) : (
+          <SessionList {...list} />
+        )}
       </div>
     </div>
   )
 }
 
-function SessionList({ store, strain, onStrainChange, search, onSearchChange, onOpenActive, onEdit,
-  page, watchSession, journalLoaded = true, cached }: SessionListProps) {
+function SessionList({
+  store,
+  strain,
+  onStrainChange,
+  search,
+  onSearchChange,
+  onOpenActive,
+  onEdit,
+  page,
+  watchSession,
+  journalLoaded = true,
+  cached,
+}: SessionListProps) {
   const input = useRef<HTMLInputElement>(null)
   const suggestionList = useRef<HTMLDivElement>(null)
   const { query, filters, emotions } = search
@@ -259,9 +409,11 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
     if (scope.active) entries.set(scope.active, sessionSearchIndex(scope.active))
     return entries
   }, [scope, searching])
-  const { matches, emotionSuggestions } = useMemo(() => index
-    ? searchHistory(index, filterTerms, highlightTerms, emotions)
-    : { matches: null, emotionSuggestions: [] }, [index, filterTerms, highlightTerms, emotions])
+  const { matches, emotionSuggestions } = useMemo(
+    () =>
+      index ? searchHistory(index, filterTerms, highlightTerms, emotions) : { matches: null, emotionSuggestions: [] },
+    [index, filterTerms, highlightTerms, emotions],
+  )
   const sessions = matches ? scope.sessions.filter(session => matches.has(session)) : scope.sessions
   const previews = !filtering ? page : undefined
   const visible = previews ? previews.sessions : sessions.slice(0, visibleCount)
@@ -284,13 +436,27 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
   return (
     <>
       <div className="history-search" role="search">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
           <circle cx="10.5" cy="10.5" r="7" />
           <path d="m16 16 5 5" />
         </svg>
-        <input ref={input} type="search" className="input" aria-label="Search history"
+        <input
+          ref={input}
+          type="search"
+          className="input"
+          aria-label="Search history"
           placeholder={hasFilters ? 'Search these sessions…' : 'Search strains, moods, notes…'}
-          value={query} onChange={e => onSearchChange({ ...search, query: e.target.value })}
+          value={query}
+          onChange={e => onSearchChange({ ...search, query: e.target.value })}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
             if (event.key === 'ArrowDown' && hasSuggestions) {
@@ -300,25 +466,39 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
               event.preventDefault()
               onSearchChange(commitHistorySearch(search))
             }
-          }} />
-        {query && <button type="button" aria-label="Clear search" onClick={() => updateSearch({ ...search, query: '' })}>×</button>}
+          }}
+        />
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => updateSearch({ ...search, query: '' })}>
+            ×
+          </button>
+        )}
       </div>
       {hasSuggestions && (
-        <div key={query} ref={suggestionList} onKeyDown={event => {
-          const next = event.key === 'ArrowDown' || event.key === 'ArrowRight'
-          const previous = event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-          if (!next && !previous && event.key !== 'Escape') return
-          event.preventDefault()
-          if (event.key === 'Escape') input.current?.focus()
-          else moveSuggestionFocus(next ? 1 : -1)
-        }}>
+        <div
+          key={query}
+          ref={suggestionList}
+          onKeyDown={event => {
+            const next = event.key === 'ArrowDown' || event.key === 'ArrowRight'
+            const previous = event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+            if (!next && !previous && event.key !== 'Escape') return
+            event.preventDefault()
+            if (event.key === 'Escape') input.current?.focus()
+            else moveSuggestionFocus(next ? 1 : -1)
+          }}
+        >
           {emotionSuggestions.length > 0 && (
             <div className="history-suggestions" role="group" aria-label="Matching emotions">
               <span className="eyebrow">Filter by emotion</span>
               {emotionSuggestions.map(emotion => (
-                <button type="button" key={emotion.label} aria-label={`Filter by emotion ${emotion.label}`}
-                  onClick={() => updateSearch({ ...search, query: '', emotions: [...emotions, emotion] })}>
-                  <span aria-hidden="true">+</span>{emotion.emoji} {emotion.label}
+                <button
+                  type="button"
+                  key={emotion.label}
+                  aria-label={`Filter by emotion ${emotion.label}`}
+                  onClick={() => updateSearch({ ...search, query: '', emotions: [...emotions, emotion] })}
+                >
+                  <span aria-hidden="true">+</span>
+                  {emotion.emoji} {emotion.label}
                 </button>
               ))}
             </div>
@@ -327,12 +507,17 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
             <div className="history-suggestions" role="group" aria-label="Matching strains">
               <span className="eyebrow">Filter by strain</span>
               {strainSuggestions.map(name => (
-                <button type="button" key={name} aria-label={`Filter by strain ${name}`}
+                <button
+                  type="button"
+                  key={name}
+                  aria-label={`Filter by strain ${name}`}
                   onClick={() => {
                     updateSearch({ ...search, query: '' })
                     onStrainChange(name)
-                  }}>
-                  <span aria-hidden="true">+</span>{name}
+                  }}
+                >
+                  <span aria-hidden="true">+</span>
+                  {name}
                 </button>
               ))}
             </div>
@@ -342,58 +527,119 @@ function SessionList({ store, strain, onStrainChange, search, onSearchChange, on
       {hasFilters && (
         <div className="history-filters" role="group" aria-label="Active filters">
           {strain && (
-            <button type="button" className="history-filter" aria-label={`Clear strain filter for ${strain}`}
-              onClick={() => onStrainChange()}>
-              <AppLogo size={20} /><span>{strain}</span><span aria-hidden="true">×</span>
+            <button
+              type="button"
+              className="history-filter"
+              aria-label={`Clear strain filter for ${strain}`}
+              onClick={() => onStrainChange()}
+            >
+              <AppLogo size={20} />
+              <span>{strain}</span>
+              <span aria-hidden="true">×</span>
             </button>
           )}
           {emotions.map(emotion => (
-            <button key={`emotion-${emotion.label}`} type="button" className="history-filter" aria-label={`Clear emotion filter for ${emotion.label}`}
-              onClick={() => updateSearch({ ...search, emotions: emotions.filter(value => value !== emotion) })}>
-              <span>{emotion.emoji} {emotion.label}</span><span aria-hidden="true">×</span>
+            <button
+              key={`emotion-${emotion.label}`}
+              type="button"
+              className="history-filter"
+              aria-label={`Clear emotion filter for ${emotion.label}`}
+              onClick={() => updateSearch({ ...search, emotions: emotions.filter(value => value !== emotion) })}
+            >
+              <span>
+                {emotion.emoji} {emotion.label}
+              </span>
+              <span aria-hidden="true">×</span>
             </button>
           ))}
           {filters.map(filter => (
-            <button key={filter} type="button" className="history-filter" aria-label={`Clear keyword filter for ${filter}`}
-              onClick={() => updateSearch({ ...search, filters: filters.filter(value => value !== filter) })}>
-              <span>{filter}</span><span aria-hidden="true">×</span>
+            <button
+              key={filter}
+              type="button"
+              className="history-filter"
+              aria-label={`Clear keyword filter for ${filter}`}
+              onClick={() => updateSearch({ ...search, filters: filters.filter(value => value !== filter) })}
+            >
+              <span>{filter}</span>
+              <span aria-hidden="true">×</span>
             </button>
           ))}
         </div>
       )}
-      {waitingForSearch && <p role="status">{cached ? 'Reconnect to search your full history.' : 'Searching your full history…'}</p>}
+      {waitingForSearch && (
+        <p role="status">{cached ? 'Reconnect to search your full history.' : 'Searching your full history…'}</p>
+      )}
       {previews?.cached && visible.length > 0 && <p role="status">Showing sessions cached on this device.</p>}
-      {filtering && journalLoaded && cached && <p role="status">Results cover sessions cached on this device. Reconnect to search your full history.</p>}
-      {active && !waitingForSearch && <SessionCard session={active} terms={highlightTerms} details={matches?.get(active)} onOpenActive={onOpenActive} />}
+      {filtering && journalLoaded && cached && (
+        <p role="status">Results cover sessions cached on this device. Reconnect to search your full history.</p>
+      )}
+      {active && !waitingForSearch && (
+        <SessionCard
+          session={active}
+          terms={highlightTerms}
+          details={matches?.get(active)}
+          onOpenActive={onOpenActive}
+        />
+      )}
       {filtering && !waitingForSearch && !active && !sessions.length && (
         <div className="empty" role="status">
           <p className="empty-title">No matching sessions</p>
-          <button type="button" className="link" onClick={() => {
-            if (strain) onStrainChange()
-            updateSearch(emptyHistorySearch)
-          }}>Show all sessions</button>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              if (strain) onStrainChange()
+              updateSearch(emptyHistorySearch)
+            }}
+          >
+            Show all sessions
+          </button>
         </div>
       )}
       {!filtering && !visible.length && !previews?.loading && !previews?.error && (
         <div className="empty">
           <AppLogo size={124} />
-          <p className="empty-title">{previews?.cached ? 'No finished sessions cached on this device.' : 'No finished sessions yet.'}</p>
+          <p className="empty-title">
+            {previews?.cached ? 'No finished sessions cached on this device.' : 'No finished sessions yet.'}
+          </p>
           <p>{active ? 'This one’s still in progress.' : 'Start your first one in New session.'}</p>
         </div>
       )}
       {!waitingForSearch && visible.length > 0 && (
         <div className="cards">
           {visible.map(s => (
-            <SessionCard key={s.id} session={s} terms={highlightTerms} details={'puffs' in s ? matches?.get(s) : undefined}
-              onEdit={() => onEdit(s.id)} watchSession={watchSession} journalCached={cached} />
+            <SessionCard
+              key={s.id}
+              session={s}
+              terms={highlightTerms}
+              details={'puffs' in s ? matches?.get(s) : undefined}
+              onEdit={() => onEdit(s.id)}
+              watchSession={watchSession}
+              journalCached={cached}
+            />
           ))}
         </div>
       )}
-      {previews?.error ? <p role="alert">{previews.error} <button type="button" className="link" onClick={previews.retry}>Retry history</button></p>
-        : previews?.loading && <p role="status">Loading sessions…</p>}
-      {!waitingForSearch && hasMore && <button type="button" className="btn btn-ghost"
-        disabled={previews?.loading || !!previews?.error}
-        onClick={previews ? previews.loadMore : () => setVisibleCount(n => n + cardsPerPage)}>Show more sessions</button>}
+      {previews?.error ? (
+        <p role="alert">
+          {previews.error}{' '}
+          <button type="button" className="link" onClick={previews.retry}>
+            Retry history
+          </button>
+        </p>
+      ) : (
+        previews?.loading && <p role="status">Loading sessions…</p>
+      )}
+      {!waitingForSearch && hasMore && (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={previews?.loading || !!previews?.error}
+          onClick={previews ? previews.loadMore : () => setVisibleCount(n => n + cardsPerPage)}
+        >
+          Show more sessions
+        </button>
+      )}
     </>
   )
 }

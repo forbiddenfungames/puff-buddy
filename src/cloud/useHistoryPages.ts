@@ -12,12 +12,16 @@ export function useHistoryPages(repository: SessionRepository, enabled: boolean)
   useEffect(() => {
     if (!enabled) return
     let active = true
-    setPage(firstPage); setError('')
-    const subscription = repository.subscribeHistory(next => {
-      if (active) setPage(next)
-    }, reason => {
-      if (active) setError(syncError(reason))
-    })
+    setPage(firstPage)
+    setError('')
+    const subscription = repository.subscribeHistory(
+      next => {
+        if (active) setPage(next)
+      },
+      reason => {
+        if (active) setError(syncError(reason))
+      },
+    )
     current.current = subscription
     return () => {
       active = false

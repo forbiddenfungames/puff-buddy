@@ -27,7 +27,9 @@ test('the New session date moves on when midnight passes', () => {
 test('returning to the app on a later day updates the date at once', () => {
   openSetup()
   mock.timers.setTime(new Date(2026, 8, 4, 9, 0).getTime())
-  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
   assert.equal(date().value, '2026-09-04')
 })
 

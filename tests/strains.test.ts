@@ -4,11 +4,22 @@ import { getStrainSuggestions, loadStrainDetails, loadStrains } from '../src/str
 import type { Session, SessionStrain, Strain } from '../src/types'
 
 const leafly = (name: string, rating = 4): Strain => ({
-  n: name, t: 'hybrid', r: rating, e: ['Relaxed'], f: ['Earthy'], d: '',
+  n: name,
+  t: 'hybrid',
+  r: rating,
+  e: ['Relaxed'],
+  f: ['Earthy'],
+  d: '',
 })
 
 const saved = (strain: SessionStrain, startedAt = 2): Session => ({
-  id: `session-${startedAt}`, date: '2026-09-12', strain, grams: 0.4, startedAt, endedAt: startedAt + 1, puffs: [],
+  id: `session-${startedAt}`,
+  date: '2026-09-12',
+  strain,
+  grams: 0.4,
+  startedAt,
+  endedAt: startedAt + 1,
+  puffs: [],
 })
 
 test('the refreshed catalog has unique names and usable strain data', async () => {
@@ -59,7 +70,10 @@ test('shows a saved custom name only once and keeps its most recent selection da
   ]
   const { matches, showCustom } = getStrainSuggestions(all, sessions, ' garden   blend ')
 
-  assert.deepEqual(matches.map(match => match.strain), [{ name: 'Garden Blend', type: 'sativa', custom: true }])
+  assert.deepEqual(
+    matches.map(match => match.strain),
+    [{ name: 'Garden Blend', type: 'sativa', custom: true }],
+  )
   assert.equal(showCustom, false)
 })
 
@@ -67,7 +81,10 @@ test('reuses an exact custom match before the catalog has loaded', () => {
   const sessions = [saved({ name: 'Été 🌿', type: 'unknown', custom: true })]
   const { matches, showCustom } = getStrainSuggestions([], sessions, ' ÉTÉ 🌿 ')
 
-  assert.deepEqual(matches.map(match => match.strain.name), ['Été 🌿'])
+  assert.deepEqual(
+    matches.map(match => match.strain.name),
+    ['Été 🌿'],
+  )
   assert.equal(showCustom, false)
 })
 
@@ -83,10 +100,16 @@ test('leaves the empty picker in catalog order and keeps exact Leafly matches fi
   const sessions = [saved({ name: 'Blue Dream Homegrown', type: 'unknown', custom: true })]
 
   const blank = getStrainSuggestions(all, sessions, '  ')
-  assert.deepEqual(blank.matches.map(match => match.leafly), all)
+  assert.deepEqual(
+    blank.matches.map(match => match.leafly),
+    all,
+  )
   assert.equal(blank.showCustom, false)
 
   const search = getStrainSuggestions(all, sessions, 'Blue Dream')
-  assert.deepEqual(search.matches.map(match => match.strain.name), ['Blue Dream', 'Blue Dream Homegrown', 'Blue Dream #2'])
+  assert.deepEqual(
+    search.matches.map(match => match.strain.name),
+    ['Blue Dream', 'Blue Dream Homegrown', 'Blue Dream #2'],
+  )
   assert.equal(search.showCustom, false)
 })

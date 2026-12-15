@@ -16,19 +16,29 @@ function fixture(existingChoice?: string) {
     navigator: { globalPrivacyControl: false },
     localStorage: {
       getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => { values.set(key, value) },
-      removeItem: (key: string) => { values.delete(key) },
+      setItem: (key: string, value: string) => {
+        values.set(key, value)
+      },
+      removeItem: (key: string) => {
+        values.delete(key)
+      },
     },
     performance: {
       getEntriesByType: () => [{ type: 'navigate' }],
       navigation: { type: 0 },
     },
     document: Object.assign(new EventTarget(), {
-      visibilityState: 'visible', prerendering: false, wasDiscarded: false,
-      cookie: '', createElement: () => ({}),
+      visibilityState: 'visible',
+      prerendering: false,
+      wasDiscarded: false,
+      cookie: '',
+      createElement: () => ({}),
       head: { appendChild: (element: HTMLScriptElement) => scripts.push(element) },
     }),
-    fetch: async (url: string, options: RequestInit) => { calls.push({ url, options }); return new Response(null, { status: 204 }) },
+    fetch: async (url: string, options: RequestInit) => {
+      calls.push({ url, options })
+      return new Response(null, { status: 204 })
+    },
   })
   const target = browser as unknown as Window
   Object.defineProperty(browser, 'top', { configurable: true, value: browser })
@@ -45,12 +55,18 @@ test('a fresh visible top-level launch contributes one aggregate open, independe
   f.browser.dispatchEvent(new Event('focus'))
   f.browser.dispatchEvent(new Event('pageshow'))
   f.browser.document.dispatchEvent(new Event('visibilitychange'))
-  assert.deepEqual(f.calls.map(x => x.options.body), ['app_opened'])
+  assert.deepEqual(
+    f.calls.map(x => x.options.body),
+    ['app_opened'],
+  )
   assert.equal(f.scripts.length, 0)
   f.analytics.setUsageConsent('allowed')
   f.scripts[0].onload?.call(f.scripts[0], new Event('load'))
   const layer = (f.target as unknown as { puffUsageLayer: IArguments[] }).puffUsageLayer
-  assert.equal(layer.some(x => x[0] === 'event' && x[1] === 'app_opened'), false)
+  assert.equal(
+    layer.some(x => x[0] === 'event' && x[1] === 'app_opened'),
+    false,
+  )
   assert.equal(f.calls.length, 1)
 })
 
@@ -92,7 +108,10 @@ test('counts wait for the first visible activation and abandon documents hidden 
   doc.visibilityState = 'visible'
   doc.dispatchEvent(new Event('visibilitychange'))
   doc.dispatchEvent(new Event('prerenderingchange'))
-  assert.deepEqual(f.calls.map(x => x.options.body), ['app_opened'])
+  assert.deepEqual(
+    f.calls.map(x => x.options.body),
+    ['app_opened'],
+  )
 
   const abandoned = fixture()
   abandoned.browser.document.visibilityState = 'hidden'
@@ -135,8 +154,20 @@ test('one action contributes once to the total whether GA4 is off or on; renders
   f.analytics.trackScreen('statistics')
   f.analytics.trackUsage('journal_finished')
   f.counts.count('private raw query' as AggregateEvent)
-  assert.deepEqual(f.calls.map(x => x.options.body), ['journal_started', 'statistics_opened', 'statistics_opened', 'journal_finished'])
-  assert.ok(f.calls.every(({ url, options }) => url === endpoint && options.method === 'POST' && options.credentials === 'omit' && options.referrerPolicy === 'no-referrer' && options.redirect === 'error'))
+  assert.deepEqual(
+    f.calls.map(x => x.options.body),
+    ['journal_started', 'statistics_opened', 'statistics_opened', 'journal_finished'],
+  )
+  assert.ok(
+    f.calls.every(
+      ({ url, options }) =>
+        url === endpoint &&
+        options.method === 'POST' &&
+        options.credentials === 'omit' &&
+        options.referrerPolicy === 'no-referrer' &&
+        options.redirect === 'error',
+    ),
+  )
   const layer = (f.target as unknown as { puffUsageLayer: IArguments[] }).puffUsageLayer
   assert.equal(layer.filter(x => x[0] === 'event' && x[1] === 'journal_finished').length, 1)
 })
@@ -170,7 +201,10 @@ test('previous declines survive enabling GA4 and fresh page loads until aggregat
   reopened.setAggregateEnabled(false)
   f.analytics.setUsageConsent('allowed')
   reopened.count('journal_resumed')
-  assert.deepEqual(f.calls.map(x => x.options.body), ['journal_resumed'])
+  assert.deepEqual(
+    f.calls.map(x => x.options.body),
+    ['journal_resumed'],
+  )
 })
 
 test('counter settings update in this tab and other tabs; a request checks the current choice even before storage events arrive', () => {
@@ -199,7 +233,9 @@ test('invalid destinations, blocked preferences and Global Privacy Control disab
   f.counts.count('journal_started')
   assert.equal(f.counts.getAggregateEnabled(), false)
   f.browser.navigator.globalPrivacyControl = false
-  f.browser.localStorage.setItem = () => { throw Error('preferences blocked') }
+  f.browser.localStorage.setItem = () => {
+    throw Error('preferences blocked')
+  }
   const blocked = createAggregateCounts(endpoint, f.target)
   blocked.count('journal_started')
   assert.equal(blocked.getAggregateEnabled(), false)
@@ -209,18 +245,25 @@ test('invalid destinations, blocked preferences and Global Privacy Control disab
 test('an unavailable collector is best effort and never retries or interrupts the journal', async () => {
   const f = fixture()
   let attempts = 0
-  f.browser.fetch = async () => { attempts++; throw Error('offline') }
+  f.browser.fetch = async () => {
+    attempts++
+    throw Error('offline')
+  }
   f.counts.count('history_searched')
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(attempts, 1)
-  f.browser.fetch = () => { throw Error('blocked') }
+  f.browser.fetch = () => {
+    throw Error('blocked')
+  }
   assert.doesNotThrow(() => f.counts.count('journal_started'))
 })
 
 test('a failed opt-out immediately stops this tab and reports whether the choice persisted', () => {
   const f = fixture()
   assert.equal(f.counts.setAggregateEnabled(true), true)
-  f.browser.localStorage.setItem = () => { throw Error('storage is now full') }
+  f.browser.localStorage.setItem = () => {
+    throw Error('storage is now full')
+  }
   assert.equal(f.counts.setAggregateEnabled(false), false)
   assert.equal(f.counts.getAggregateEnabled(), false)
   f.counts.count('journal_started')

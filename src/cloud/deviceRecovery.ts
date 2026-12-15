@@ -14,8 +14,11 @@ export interface DeviceCopy {
 }
 
 function copy(key: string, kind: DeviceCopy['kind'], raw: string): DeviceCopy {
-  try { return { key, kind, raw, data: parseStoredData(raw) } }
-  catch { return { key, kind, raw, data: null } }
+  try {
+    return { key, kind, raw, data: parseStoredData(raw) }
+  } catch {
+    return { key, kind, raw, data: null }
+  }
 }
 
 // Older versions kept backups under the plain UID, then optional timestamp suffixes.
@@ -24,7 +27,8 @@ function accountKeys(userId: string, kind: 'pending' | 'backup') {
   const keys: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
-    if (key && (key === base || (key.startsWith(base + '.') && /^\d+$/.test(key.slice(base.length + 1))))) keys.push(key)
+    if (key && (key === base || (key.startsWith(base + '.') && /^\d+$/.test(key.slice(base.length + 1)))))
+      keys.push(key)
   }
   return keys
 }
@@ -33,7 +37,8 @@ function savePending(userId: string, raw: string) {
   const keys = accountKeys(userId, 'pending')
   if (keys.some(key => localStorage.getItem(key) === raw)) return
   const base = `${DEVICE_KEY}.pending.${userId}`
-  let key = base, suffix = Date.now()
+  let key = base,
+    suffix = Date.now()
   while (localStorage.getItem(key) !== null) key = `${base}.${suffix++}`
   localStorage.setItem(key, raw)
 }
@@ -81,7 +86,9 @@ export function deviceCopies(userId: string): DeviceCopy[] {
 
 /** Only the exact selection shown to the user can move into account storage. */
 export function claimDeviceCopy(userId: string, selected: DeviceCopy) {
-  const current = deviceCopies(userId).find(c => c.key === selected.key && c.kind === selected.kind && c.raw === selected.raw)
+  const current = deviceCopies(userId).find(
+    c => c.key === selected.key && c.kind === selected.kind && c.raw === selected.raw,
+  )
   if (!current) throw new Error('Device history changed. Review the current sessions before uploading.')
   if (!current.data) throw new Error('This copy needs repair. Keep the original data for recovery.')
   if (current.kind === 'guest') {

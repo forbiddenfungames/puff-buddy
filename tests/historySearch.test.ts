@@ -39,7 +39,9 @@ test('Enter moves the whole search into one filter and keeps selected emotions',
   const first = commitHistorySearch({ query: '  Crème   Brûlée ', filters: [], emotions })
   assert.deepEqual(first, { query: '', filters: ['Crème Brûlée'], emotions })
   assert.deepEqual(commitHistorySearch({ ...first, query: '2 puffs' }), {
-    query: '', filters: ['Crème Brûlée', '2 puffs'], emotions,
+    query: '',
+    filters: ['Crème Brûlée', '2 puffs'],
+    emotions,
   })
   for (const query of ['   ', '', 'CREME BRULEE']) {
     assert.deepEqual(commitHistorySearch({ ...first, query }), first)
@@ -50,16 +52,25 @@ test('emotion suggestions keep distinct recorded labels even when they share an 
   const talkativeOnly = { ...session, id: 'one', puffs: session.puffs.slice(0, 1) }
   const index = new Map([session, talkativeOnly].map(s => [s, sessionSearchIndex(s)]))
   const { emotionSuggestions } = searchHistory(index, [], searchTerms('🗣'), [])
-  assert.deepEqual(emotionSuggestions.map(m => m.label), ['Talkative', 'Chatty'])
+  assert.deepEqual(
+    emotionSuggestions.map(m => m.label),
+    ['Talkative', 'Chatty'],
+  )
   const selected = searchHistory(index, [], searchTerms('🗣'), [emotionSuggestions[1]])
   assert.deepEqual([...selected.matches.keys()], [session])
-  assert.deepEqual(selected.emotionSuggestions.map(m => m.label), ['Talkative'])
+  assert.deepEqual(
+    selected.emotionSuggestions.map(m => m.label),
+    ['Talkative'],
+  )
 })
 
 test('matches session metadata in displayed and compact formats', () => {
   const index = sessionSearchIndex(session)
   const date = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
   }).format(new Date(start))
   for (const query of ['Creme BRULEE', 'HYBRID', date, '2026-09-12', '14:20', '14:27', '7m', '0.4 g', '0.4g']) {
     assert.ok(matchSession(index, searchTerms(query)) !== null, `Expected a match for ${query}`)
@@ -71,7 +82,14 @@ test('matches details from each puff including saved mood labels and multiline n
   assert.ok(matchSession(index, searchTerms('puff 2')))
   assert.ok(matchSession(index, searchTerms('2 puffs')))
   assert.ok(matchSession(index, searchTerms('2 notes')))
-  for (const query of ['TALKATIVE 🗣', 'Chatty ×3', '14:25 43s', '14:26 +1:00', 'evening walk', 'hybrid   SMOOTHIE  acai']) {
+  for (const query of [
+    'TALKATIVE 🗣',
+    'Chatty ×3',
+    '14:25 43s',
+    '14:26 +1:00',
+    'evening walk',
+    'hybrid   SMOOTHIE  acai',
+  ]) {
     assert.ok(matchSession(index, searchTerms(query)) !== null, `Expected a match for ${query}`)
   }
   assert.equal(matchSession(index, searchTerms('smoothie headache')), null)

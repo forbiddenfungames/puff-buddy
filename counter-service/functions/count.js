@@ -7,7 +7,14 @@
 
 const website = 'https://puff.forbiddenfungames.com'
 const endpoint = 'https://counts.forbiddenfungames.com/count'
-const events = new Set(['app_opened', 'journal_started', 'journal_finished', 'journal_resumed', 'history_searched', 'statistics_opened'])
+const events = new Set([
+  'app_opened',
+  'journal_started',
+  'journal_finished',
+  'journal_resumed',
+  'history_searched',
+  'statistics_opened',
+])
 const maxBytes = 32
 const increment = `
   INSERT INTO daily_counts(day, event, total) VALUES (date('now'), ?, 1)
@@ -62,7 +69,8 @@ export async function onRequest({ request, env }) {
     headers.Allow = 'POST'
     return reply(405)
   }
-  if (request.headers.has('Cookie') || request.headers.has('Authorization') || request.headers.has('Referer')) return reply(400)
+  if (request.headers.has('Cookie') || request.headers.has('Authorization') || request.headers.has('Referer'))
+    return reply(400)
   if (request.headers.get('Sec-GPC') === '1') return reply(204)
   if (!/^text\/plain(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '')) return reply(415)
   if (Number(request.headers.get('Content-Length')) > maxBytes) return reply(413)
@@ -70,9 +78,8 @@ export async function onRequest({ request, env }) {
   if (!event) return reply(400)
 
   try {
-    const statement = event === 'app_opened'
-      ? env.COUNTS.prepare(incrementAppOpen)
-      : env.COUNTS.prepare(increment).bind(event)
+    const statement =
+      event === 'app_opened' ? env.COUNTS.prepare(incrementAppOpen) : env.COUNTS.prepare(increment).bind(event)
     await statement.run()
     return reply(204)
   } catch {

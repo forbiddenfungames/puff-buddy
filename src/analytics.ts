@@ -1,8 +1,8 @@
 import { aggregateCounts, gaConsentKey, journalActions } from './aggregateCounts'
 
 const screens = ['setup', 'live', 'history', 'statistics', 'detail', 'settings'] as const
-export type UsageScreen = typeof screens[number]
-export type UsageEvent = typeof journalActions[number]
+export type UsageScreen = (typeof screens)[number]
+export type UsageEvent = (typeof journalActions)[number]
 export type UsageConsent = 'undecided' | 'allowed' | 'declined'
 
 const cookiePrefix = 'puffbuddy'
@@ -10,7 +10,11 @@ const adConsent = { ad_storage: 'denied', ad_user_data: 'denied', ad_personaliza
 type Hit = { event: UsageEvent | 'page_view'; screen?: UsageScreen }
 type TagWindow = Window & { puffUsageLayer?: IArguments[]; [key: `ga-disable-${string}`]: boolean }
 
-export function createUsageAnalytics(measurementId: string, browser?: Window, counters?: Pick<typeof aggregateCounts, 'count' | 'preserveAggregatePreference'>) {
+export function createUsageAnalytics(
+  measurementId: string,
+  browser?: Window,
+  counters?: Pick<typeof aggregateCounts, 'count' | 'preserveAggregatePreference'>,
+) {
   const target = browser as TagWindow | undefined
   const configured = !!target && /^G-[A-Z0-9]+$/.test(measurementId)
   const disableKey = `ga-disable-${measurementId}` as const
@@ -23,7 +27,9 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
     try {
       const value = target?.localStorage.getItem(gaConsentKey)
       return value === 'allowed' || value === 'declined' ? value : 'undecided'
-    } catch { return 'undecided' }
+    } catch {
+      return 'undecided'
+    }
   }
 
   let consent = readConsent()
@@ -94,9 +100,15 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
         configureTag(buffered[0]?.screen)
         buffered.forEach(deliver)
       }
-      script.onerror = () => { scriptStatus = 'blocked'; pending = [] }
+      script.onerror = () => {
+        scriptStatus = 'blocked'
+        pending = []
+      }
       target.document.head.appendChild(script)
-    } catch { scriptStatus = 'blocked'; pending = [] }
+    } catch {
+      scriptStatus = 'blocked'
+      pending = []
+    }
   }
 
   function clearCookies() {
@@ -107,7 +119,9 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
           target!.document.cookie = name + '=; Path=/; Max-Age=0'
         }
       }
-    } catch { /* Cookie access can be blocked independently of local storage. */ }
+    } catch {
+      /* Cookie access can be blocked independently of local storage. */
+    }
   }
 
   function applyConsent(next: UsageConsent) {
@@ -137,7 +151,9 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
     getUsageConsent: () => consent,
     subscribeUsageConsent(callback: () => void) {
       listeners.add(callback)
-      return () => { listeners.delete(callback) }
+      return () => {
+        listeners.delete(callback)
+      }
     },
     setUsageConsent(value: Exclude<UsageConsent, 'undecided'>) {
       if (!configured || !target || (value !== 'allowed' && value !== 'declined')) return
@@ -149,7 +165,11 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
       } catch {
         if (value === 'declined') {
           deniedInTab = true
-          try { target.localStorage.removeItem(gaConsentKey) } catch { /* Keep the tab opted out. */ }
+          try {
+            target.localStorage.removeItem(gaConsentKey)
+          } catch {
+            /* Keep the tab opted out. */
+          }
         }
       }
       applyConsent(readConsent())
@@ -169,6 +189,6 @@ export function createUsageAnalytics(measurementId: string, browser?: Window, co
 }
 
 const env = import.meta.env
-const measurementId = env?.VITE_FIREBASE_DISABLED === 'true' ? '' : env?.VITE_FIREBASE_MEASUREMENT_ID?.trim() ?? ''
+const measurementId = env?.VITE_FIREBASE_DISABLED === 'true' ? '' : (env?.VITE_FIREBASE_MEASUREMENT_ID?.trim() ?? '')
 export const { analyticsAvailable, getUsageConsent, setUsageConsent, subscribeUsageConsent, trackUsage, trackScreen } =
   createUsageAnalytics(measurementId, typeof window === 'undefined' ? undefined : window, aggregateCounts)

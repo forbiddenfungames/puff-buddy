@@ -134,7 +134,9 @@ export function matchSession(index: ReturnType<typeof sessionSearchIndex>, terms
 
 export function searchHistory(
   index: ReadonlyMap<Session, ReturnType<typeof sessionSearchIndex>>,
-  filterTerms: RegExp[], draftTerms: RegExp[], emotions: readonly HistoryEmotion[],
+  filterTerms: RegExp[],
+  draftTerms: RegExp[],
+  emotions: readonly HistoryEmotion[],
 ) {
   const terms = [...filterTerms, ...draftTerms]
   const required = emotions.map(emotion => foldSearchText(emotion.label))

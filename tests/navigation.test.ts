@@ -4,14 +4,23 @@ import { backTo, navigate, parseView, readView, viewPath, type View } from '../s
 
 // Keep a real URL per entry so fragment changes preserve the deployment subpath.
 function browserHistory(start = 'https://example.com/puff-buddy/?test=1') {
-  const entries = [{ url: 'https://outside.example/', state: null as unknown }, { url: start, state: null as unknown }]
+  const entries = [
+    { url: 'https://outside.example/', state: null as unknown },
+    { url: start, state: null as unknown },
+  ]
   let index = 1
   const browser = {
     filters: new Map<string, string>(),
-    get location() { return new URL(entries[index].url) as unknown as Location },
+    get location() {
+      return new URL(entries[index].url) as unknown as Location
+    },
     history: {
-      get state() { return entries[index].state },
-      get length() { return entries.length },
+      get state() {
+        return entries[index].state
+      },
+      get length() {
+        return entries.length
+      },
       pushState(state: unknown, _unused: string, path: string) {
         const url = new URL(path, entries[index].url).href
         entries.splice(index + 1, entries.length, { url, state: structuredClone(state) })
@@ -20,9 +29,15 @@ function browserHistory(start = 'https://example.com/puff-buddy/?test=1') {
       replaceState(state: unknown, _unused: string, path: string) {
         entries[index] = { url: new URL(path, entries[index].url).href, state: structuredClone(state) }
       },
-      go(delta: number) { index = Math.max(0, Math.min(entries.length - 1, index + delta)) },
-      back() { this.go(-1) },
-      forward() { this.go(1) },
+      go(delta: number) {
+        index = Math.max(0, Math.min(entries.length - 1, index + delta))
+      },
+      back() {
+        this.go(-1)
+      },
+      forward() {
+        this.go(1)
+      },
     } as History,
   }
   navigate(browser, readView(browser), true)
@@ -100,7 +115,11 @@ test('legacy links and parent entries discard strain names, including malformed 
     assert.equal(browserHistory('https://example.com/puff-buddy/' + hash).location.hash, '#/history')
   }
   const browser = browserHistory()
-  browser.history.replaceState({ puffTracker: { path: '#/history/saved', parents: ['#/history?strain=Sensitive'] } }, '', '#/history/saved')
+  browser.history.replaceState(
+    { puffTracker: { path: '#/history/saved', parents: ['#/history?strain=Sensitive'] } },
+    '',
+    '#/history/saved',
+  )
   navigate(browser, readView(browser), true)
   assert.doesNotMatch(JSON.stringify(browser.history.state), /Sensitive/)
   assert.equal(viewPath({ name: 'history', strain: '  ' }), '#/history')
@@ -182,13 +201,21 @@ test('a direct detail link reloads in place and the app Back button has a safe f
 
 test('routes round-trip encoded IDs and malformed URLs fall back safely', () => {
   const routes: View[] = [
-    { name: 'session' }, { name: 'history' },
+    { name: 'session' },
+    { name: 'history' },
     { name: 'detail', id: 'a/b #?雪', editing: true },
     { name: 'session', dialog: { name: 'finish', id: 'a/b' } },
     { name: 'session', dialog: { name: 'discard', id: 'a/b', puff: 3 } },
   ]
   for (const view of routes) assert.deepEqual(parseView(viewPath(view)), view)
-  for (const hash of ['', '#/unknown', '#/history/%E0%A4%A', '#/history/id/extra', '#/session/id/discard/0', '#/session/id/discard/NaN']) {
+  for (const hash of [
+    '',
+    '#/unknown',
+    '#/history/%E0%A4%A',
+    '#/history/id/extra',
+    '#/session/id/discard/0',
+    '#/session/id/discard/NaN',
+  ]) {
     assert.deepEqual(parseView(hash), { name: 'session' })
   }
 })

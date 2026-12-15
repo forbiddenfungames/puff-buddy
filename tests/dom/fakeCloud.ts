@@ -17,9 +17,10 @@ import { resetBrowser } from './helpers'
 const source = (path: string) => new URL('../../src/' + path, import.meta.url).href
 
 /** Lets promise chains and the React updates they cause finish. */
-export const settle = () => act(async () => {
-  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve))
-})
+export const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve))
+  })
 export const failure = (code: string) => Object.assign(new Error(code), { code })
 
 /** Every fake records its calls here, so tests can check their order. */
@@ -30,11 +31,15 @@ let online = true
 Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
 export function goOffline() {
   online = false
-  act(() => { window.dispatchEvent(new Event('offline')) })
+  act(() => {
+    window.dispatchEvent(new Event('offline'))
+  })
 }
 export async function goOnline() {
   online = true
-  act(() => { window.dispatchEvent(new Event('online')) })
+  act(() => {
+    window.dispatchEvent(new Event('online'))
+  })
   await settle()
 }
 
@@ -57,67 +62,102 @@ export const google = {
 }
 class GoogleAuthProvider {
   parameters: Record<string, string> = {}
-  setCustomParameters(parameters: Record<string, string>) { this.parameters = parameters }
+  setCustomParameters(parameters: Record<string, string>) {
+    this.parameters = parameters
+  }
 }
-mock.module('firebase/auth', { namedExports: {
-  GoogleAuthProvider,
-  onAuthStateChanged: (_client: unknown, next: AuthListener) => {
-    google.listeners.add(next)
-    queueMicrotask(() => { if (google.listeners.has(next)) next(google.client.currentUser) })
-    return () => { google.listeners.delete(next) }
+mock.module('firebase/auth', {
+  namedExports: {
+    GoogleAuthProvider,
+    onAuthStateChanged: (_client: unknown, next: AuthListener) => {
+      google.listeners.add(next)
+      queueMicrotask(() => {
+        if (google.listeners.has(next)) next(google.client.currentUser)
+      })
+      return () => {
+        google.listeners.delete(next)
+      }
+    },
+    signInWithPopup: async (_client: unknown, provider: GoogleAuthProvider) => {
+      calls.push('sign in: ' + provider.parameters.prompt)
+      google.become(google.popup())
+    },
+    reauthenticateWithPopup: async (user: User) => {
+      calls.push('verify ' + user.uid)
+      google.popup()
+    },
+    signOut: async () => {
+      calls.push('sign out')
+      google.become(null)
+    },
+    deleteUser: async (user: User) => {
+      calls.push('delete login ' + user.uid)
+      await google.deleteUser()
+      google.become(null)
+    },
   },
-  signInWithPopup: async (_client: unknown, provider: GoogleAuthProvider) => {
-    calls.push('sign in: ' + provider.parameters.prompt)
-    google.become(google.popup())
+})
+mock.module(source('cloud/firebase.ts'), {
+  namedExports: {
+    auth: google.client,
+    syncError,
+    applyTabPersistence: () => google.persistence(),
   },
-  reauthenticateWithPopup: async (user: User) => {
-    calls.push('verify ' + user.uid)
-    google.popup()
-  },
-  signOut: async () => { calls.push('sign out'); google.become(null) },
-  deleteUser: async (user: User) => {
-    calls.push('delete login ' + user.uid)
-    await google.deleteUser()
-    google.become(null)
-  },
-} })
-mock.module(source('cloud/firebase.ts'), { namedExports: {
-  auth: google.client, syncError, applyTabPersistence: () => google.persistence(),
-} })
+})
 
 // --- Firestore: the encryption policy document --------------------------
-interface PolicyWatch { receive: (snapshot: unknown) => void; fail: () => void }
+interface PolicyWatch {
+  receive: (snapshot: unknown) => void
+  fail: () => void
+}
 export const policyServer = {
   data: undefined as unknown,
   watches: new Set<PolicyWatch>(),
   /** False holds back the server's first answer, as on a slow connection. */
   answers: true,
   send(data: unknown, fromCache = false) {
-    const snapshot = { data: () => data, exists: () => data !== undefined, metadata: { fromCache, hasPendingWrites: false } }
+    const snapshot = {
+      data: () => data,
+      exists: () => data !== undefined,
+      metadata: { fromCache, hasPendingWrites: false },
+    }
     for (const watch of policyServer.watches) watch.receive(snapshot)
   },
-  set(data: unknown) { policyServer.data = data; policyServer.send(data) },
+  set(data: unknown) {
+    policyServer.data = data
+    policyServer.send(data)
+  },
 }
 const firestore = await import('firebase/firestore')
-mock.module('firebase/firestore', { namedExports: {
-  ...firestore,
-  doc: () => ({}),
-  waitForPendingWrites: async () => { calls.push('wait for writes') },
-  onSnapshot: (_ref: unknown, _options: unknown, receive: PolicyWatch['receive'], fail: PolicyWatch['fail']) => {
-    const watch = { receive, fail }
-    policyServer.watches.add(watch)
-    queueMicrotask(() => { if (policyServer.answers && policyServer.watches.has(watch)) policyServer.send(policyServer.data) })
-    return () => { policyServer.watches.delete(watch) }
+mock.module('firebase/firestore', {
+  namedExports: {
+    ...firestore,
+    doc: () => ({}),
+    waitForPendingWrites: async () => {
+      calls.push('wait for writes')
+    },
+    onSnapshot: (_ref: unknown, _options: unknown, receive: PolicyWatch['receive'], fail: PolicyWatch['fail']) => {
+      const watch = { receive, fail }
+      policyServer.watches.add(watch)
+      queueMicrotask(() => {
+        if (policyServer.answers && policyServer.watches.has(watch)) policyServer.send(policyServer.data)
+      })
+      return () => {
+        policyServer.watches.delete(watch)
+      }
+    },
   },
-} })
+})
 export const database = { close: async () => {} }
-mock.module(source('cloud/database.ts'), { namedExports: {
-  journalDatabase: () => database,
-  closeDatabase: async (forget: boolean) => {
-    calls.push(forget ? 'close and clear database' : 'close database')
-    await database.close()
+mock.module(source('cloud/database.ts'), {
+  namedExports: {
+    journalDatabase: () => database,
+    closeDatabase: async (forget: boolean) => {
+      calls.push(forget ? 'close and clear database' : 'close database')
+      await database.close()
+    },
   },
-} })
+})
 
 // --- The note vault's long-running migrations ---------------------------
 export const vault = {
@@ -128,29 +168,49 @@ const realVault = await import('../../src/cloud/noteVault')
 const migrate = async (_db: unknown, _uid: string, key: NoteKey) => {
   calls.push('encrypt notes')
   await vault.work('encrypt')
-  policyServer.set({ ...policyServer.data as object, keyId: key.keyId, status: 'ready' })
+  policyServer.set({ ...(policyServer.data as object), keyId: key.keyId, status: 'ready' })
 }
-mock.module(source('cloud/noteVault.ts'), { namedExports: {
-  ...realVault,
-  migrateEncryptedNotes: migrate,
-  enablePasswordEncryption: async (db: unknown, uid: string, key: NoteKey, salt: string, registered?: () => Promise<void>) => {
-    policyServer.set({ version: 2, keyId: key.keyId, salt, status: 'migrating' })
-    await registered?.()
-    await migrate(db, uid, key)
+mock.module(source('cloud/noteVault.ts'), {
+  namedExports: {
+    ...realVault,
+    migrateEncryptedNotes: migrate,
+    enablePasswordEncryption: async (
+      db: unknown,
+      uid: string,
+      key: NoteKey,
+      salt: string,
+      registered?: () => Promise<void>,
+    ) => {
+      policyServer.set({ version: 2, keyId: key.keyId, salt, status: 'migrating' })
+      await registered?.()
+      await migrate(db, uid, key)
+    },
+    disablePasswordEncryption: async (_db: unknown, _uid: string, key: NoteKey, started?: () => Promise<void>) => {
+      calls.push('decrypt notes')
+      policyServer.set({ ...(policyServer.data as object), status: 'decrypting' })
+      await started?.()
+      await vault.work('decrypt')
+      policyServer.set({ version: 2, keyId: key.keyId, status: 'off' })
+    },
   },
-  disablePasswordEncryption: async (_db: unknown, _uid: string, key: NoteKey, started?: () => Promise<void>) => {
-    calls.push('decrypt notes')
-    policyServer.set({ ...policyServer.data as object, status: 'decrypting' })
-    await started?.()
-    await vault.work('decrypt')
-    policyServer.set({ version: 2, keyId: key.keyId, status: 'off' })
-  },
-} })
+})
 
 // --- The session repository ---------------------------------------------
-interface Subscription { next: (snapshot: CloudSnapshot) => void; error: (e: Error) => void; scope: JournalScope }
-interface Pages { next: (page: HistoryPage) => void; error: (e: Error) => void }
-interface Write { name: string; args: unknown[]; resolve: (value?: unknown) => void; reject: (e: Error) => void }
+interface Subscription {
+  next: (snapshot: CloudSnapshot) => void
+  error: (e: Error) => void
+  scope: JournalScope
+}
+interface Pages {
+  next: (page: HistoryPage) => void
+  error: (e: Error) => void
+}
+interface Write {
+  name: string
+  args: unknown[]
+  resolve: (value?: unknown) => void
+  reject: (e: Error) => void
+}
 export const server = {
   subscriptions: new Set<Subscription>(),
   pages: new Set<Pages>(),
@@ -165,34 +225,71 @@ export const server = {
     return open[0]
   },
   send(store: Partial<Store>, details: Partial<CloudSnapshot> = {}) {
-    act(() => server.journal.next({ store: { version: 1, active: null, sessions: [], ...store }, pending: false, cached: false, ...details }))
+    act(() =>
+      server.journal.next({
+        store: { version: 1, active: null, sessions: [], ...store },
+        pending: false,
+        cached: false,
+        ...details,
+      }),
+    )
   },
   write(name: string) {
     const index = server.writes.findIndex(write => write.name === name)
-    if (index < 0) throw new Error(`No ${name} write is waiting; found: ${server.writes.map(w => w.name).join(', ') || 'none'}`)
+    if (index < 0)
+      throw new Error(`No ${name} write is waiting; found: ${server.writes.map(w => w.name).join(', ') || 'none'}`)
     return server.writes.splice(index, 1)[0]
   },
 }
 class FakeRepository {
-  constructor(_db: unknown, _uid: string, key?: NoteKey) { server.keys.push(key) }
+  constructor(_db: unknown, _uid: string, key?: NoteKey) {
+    server.keys.push(key)
+  }
   subscribe(next: Subscription['next'], error: Subscription['error'], scope: JournalScope = 'all') {
     const subscription = { next, error, scope }
     server.subscriptions.add(subscription)
-    return () => { server.subscriptions.delete(subscription) }
+    return () => {
+      server.subscriptions.delete(subscription)
+    }
   }
   subscribeHistory(next: Pages['next'], error: Pages['error']) {
     const pages = { next, error }
     server.pages.add(pages)
-    return { loadMore: () => { calls.push('load more') }, stop: () => { server.pages.delete(pages) } }
+    return {
+      loadMore: () => {
+        calls.push('load more')
+      },
+      stop: () => {
+        server.pages.delete(pages)
+      },
+    }
   }
-  async customStrains() { return server.strains }
+  async customStrains() {
+    return server.strains
+  }
 }
-for (const name of ['start', 'another', 'finish', 'resume', 'removePuffs', 'discardPuff', 'removeSession', 'addEvent', 'removeEvent',
-  'importData', 'eraseAccountData', 'stageOfflineStart', 'reconcileOfflineSession']) {
-  Object.defineProperty(FakeRepository.prototype, name, { value: (...args: unknown[]) => new Promise((resolve, reject) => {
-    calls.push(name)
-    server.writes.push({ name, args, resolve, reject })
-  }) })
+for (const name of [
+  'start',
+  'another',
+  'finish',
+  'resume',
+  'removePuffs',
+  'discardPuff',
+  'removeSession',
+  'addEvent',
+  'removeEvent',
+  'importData',
+  'eraseAccountData',
+  'stageOfflineStart',
+  'reconcileOfflineSession',
+]) {
+  Object.defineProperty(FakeRepository.prototype, name, {
+    value: (...args: unknown[]) =>
+      new Promise((resolve, reject) => {
+        calls.push(name)
+        server.writes.push({ name, args, resolve, reject })
+      }),
+  })
 }
 mock.module(source('cloud/repository.ts'), { namedExports: { SessionRepository: FakeRepository } })
 
@@ -204,28 +301,42 @@ const request = <T>(result: T) => {
   queueMicrotask(() => pending.onsuccess?.())
   return pending
 }
-Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {
-  open() {
-    const objectStore = () => ({
-      get: (uid: string) => request(trustedKeys.get(uid)),
-      put: (value: unknown, uid: string) => { trustedKeys.set(uid, structuredClone(value)); return request(uid) },
-      delete: (uid: string) => { trustedKeys.delete(uid); return request(undefined) },
-    })
-    const opening = {
-      error: null, onsuccess: null as (() => void) | null, onerror: null as (() => void) | null,
-      result: {
-        close() {},
-        transaction() {
-          const tx = { objectStore, oncomplete: null as (() => void) | null }
-          setImmediate(() => tx.oncomplete?.())
-          return tx
+Object.defineProperty(globalThis, 'indexedDB', {
+  configurable: true,
+  value: {
+    open() {
+      const objectStore = () => ({
+        get: (uid: string) => request(trustedKeys.get(uid)),
+        put: (value: unknown, uid: string) => {
+          trustedKeys.set(uid, structuredClone(value))
+          return request(uid)
         },
-      },
-    }
-    queueMicrotask(() => { if (keyStorage.available) opening.onsuccess?.(); else opening.onerror?.() })
-    return opening
+        delete: (uid: string) => {
+          trustedKeys.delete(uid)
+          return request(undefined)
+        },
+      })
+      const opening = {
+        error: null,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        result: {
+          close() {},
+          transaction() {
+            const tx = { objectStore, oncomplete: null as (() => void) | null }
+            setImmediate(() => tx.oncomplete?.())
+            return tx
+          },
+        },
+      }
+      queueMicrotask(() => {
+        if (keyStorage.available) opening.onsuccess?.()
+        else opening.onerror?.()
+      })
+      return opening
+    },
   },
-} })
+})
 
 /** Unmounts everything and returns every fake to a first, connected visit. */
 export function resetCloud() {

@@ -5,8 +5,14 @@ import type { Session } from '../src/types'
 
 function session(id: string, name: string, overrides: Partial<Session> = {}): Session {
   return {
-    id, date: '2026-09-11', strain: { name, type: 'hybrid' }, grams: 0.125,
-    startedAt: 1_000, endedAt: 1_600, puffs: [], ...overrides,
+    id,
+    date: '2026-09-11',
+    strain: { name, type: 'hybrid' },
+    grams: 0.125,
+    startedAt: 1_000,
+    endedAt: 1_600,
+    puffs: [],
+    ...overrides,
   }
 }
 
@@ -45,21 +51,41 @@ test('saved sessions with missing or reversed end times contribute zero time and
     session('1', ' ', { endedAt: undefined, puffs: [{ n: 1, startedAt: 1_000, events: [] }] }),
     session('2', '', { endedAt: 900 }),
   ])
-  assert.deepEqual(stats.total, { sessions: 2, puffs: 1, durationMs: 0, grams: 0.25, positive: 0, negative: 0, notes: 0 })
+  assert.deepEqual(stats.total, {
+    sessions: 2,
+    puffs: 1,
+    durationMs: 0,
+    grams: 0.25,
+    positive: 0,
+    negative: 0,
+    notes: 0,
+  })
   assert.deepEqual(stats.strains, [{ name: 'Unknown strain', ...stats.total }])
 })
 
 test('default sorting puts frequent strains first without changing the order of the groups', () => {
   const { strains } = historyStats([
-    session('1', 'Zebra'), session('2', 'Amber'), session('3', 'Blue'), session('4', 'Blue'),
+    session('1', 'Zebra'),
+    session('2', 'Amber'),
+    session('3', 'Blue'),
+    session('4', 'Blue'),
   ])
-  assert.deepEqual(strains.map(s => s.name), ['Zebra', 'Amber', 'Blue'])
+  assert.deepEqual(
+    strains.map(s => s.name),
+    ['Zebra', 'Amber', 'Blue'],
+  )
   const before = structuredClone(strains)
   const sorted = sortStrains(strains, defaultStrainSort)
-  assert.deepEqual(sorted.map(s => s.name), ['Blue', 'Amber', 'Zebra'])
+  assert.deepEqual(
+    sorted.map(s => s.name),
+    ['Blue', 'Amber', 'Zebra'],
+  )
   assert.deepEqual(strains, before)
   const reversed = nextStrainSort(defaultStrainSort, 'sessions')
-  assert.deepEqual(sortStrains(strains, reversed).map(s => s.name), ['Amber', 'Zebra', 'Blue'])
+  assert.deepEqual(
+    sortStrains(strains, reversed).map(s => s.name),
+    ['Amber', 'Zebra', 'Blue'],
+  )
 })
 
 const rows = [
@@ -81,63 +107,112 @@ for (const [key, expected] of [
   test(`selecting ${key} orders by its raw values and selecting it again reverses the order`, () => {
     const previous = key === 'sessions' ? nextStrainSort(defaultStrainSort, 'name') : defaultStrainSort
     const first = nextStrainSort(previous, key)
-    assert.deepEqual(sortStrains(rows, first).map(s => s.name), expected)
+    assert.deepEqual(
+      sortStrains(rows, first).map(s => s.name),
+      expected,
+    )
     const reversed = nextStrainSort(first, key)
-    assert.deepEqual(sortStrains(rows, reversed).map(s => s.name), [...expected].reverse())
+    assert.deepEqual(
+      sortStrains(rows, reversed).map(s => s.name),
+      [...expected].reverse(),
+    )
   })
 }
 
 test('strain totals match picker grouping and keep the latest spelling', () => {
   const { strains } = historyStats([
-    session('1', 'Garden Blend'), session('2', 'GARDEN-BLEND'),
-    session('3', 'Été 🌿'), session('4', 'E\u0301te\u0301 🌿'),
+    session('1', 'Garden Blend'),
+    session('2', 'GARDEN-BLEND'),
+    session('3', 'Été 🌿'),
+    session('4', 'E\u0301te\u0301 🌿'),
   ])
   assert.equal(strains.length, 2)
-  assert.deepEqual(new Map(strains.map(s => [s.name, s.sessions])), new Map([['Garden Blend', 2], ['Été 🌿', 2]]))
+  assert.deepEqual(
+    new Map(strains.map(s => [s.name, s.sessions])),
+    new Map([
+      ['Garden Blend', 2],
+      ['Été 🌿', 2],
+    ]),
+  )
 })
 
 test('each note event counts once per strain and overall, including grouped, repeated and multiline notes', () => {
   const { total, strains } = historyStats([
-    session('1', 'Amber', { puffs: [{ n: 1, startedAt: 1_000, events: [
-      { id: '1', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
-      { id: '2', groupId: 'a', at: 1_100, kind: 'note', text: 'Same' },
-      { id: '3', groupId: 'a', at: 1_100, kind: 'note', text: 'Same' },
-    ] }] }),
-    session('2', 'AMBER', { puffs: [{ n: 1, startedAt: 1_000, events: [
-      { id: '4', at: 1_200, kind: 'note', text: 'First line\nSecond line' },
-    ] }] }),
-    session('3', 'Blue', { puffs: [{ n: 1, startedAt: 1_000, events: [
-      { id: '5', at: 1_300, kind: 'note', text: 'Anxious' },
-    ] }] }),
+    session('1', 'Amber', {
+      puffs: [
+        {
+          n: 1,
+          startedAt: 1_000,
+          events: [
+            { id: '1', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
+            { id: '2', groupId: 'a', at: 1_100, kind: 'note', text: 'Same' },
+            { id: '3', groupId: 'a', at: 1_100, kind: 'note', text: 'Same' },
+          ],
+        },
+      ],
+    }),
+    session('2', 'AMBER', {
+      puffs: [
+        { n: 1, startedAt: 1_000, events: [{ id: '4', at: 1_200, kind: 'note', text: 'First line\nSecond line' }] },
+      ],
+    }),
+    session('3', 'Blue', {
+      puffs: [{ n: 1, startedAt: 1_000, events: [{ id: '5', at: 1_300, kind: 'note', text: 'Anxious' }] }],
+    }),
     session('4', 'Zebra'),
   ])
   assert.equal(total.notes, 4)
-  assert.deepEqual(strains.map(s => [s.name, s.notes]), [['Amber', 3], ['Blue', 1], ['Zebra', 0]])
+  assert.deepEqual(
+    strains.map(s => [s.name, s.notes]),
+    [
+      ['Amber', 3],
+      ['Blue', 1],
+      ['Zebra', 0],
+    ],
+  )
   assert.equal(total.positive, 1)
   assert.equal(total.negative, 0)
 })
 
 test('each mood tap counts by label, including repeats and legacy labels, but notes and unknowns do not', () => {
   const { total, strains } = historyStats([
-    session('1', 'Amber', { puffs: [
-      { n: 1, startedAt: 1_000, events: [
-        { id: '1', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
-        { id: '2', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
-        { id: '3', at: 1_200, kind: 'mood', emoji: '😄', label: 'Unknown' },
-        { id: '4', at: 1_200, kind: 'note', text: 'Anxious' },
-      ] },
-      { n: 2, startedAt: 1_300, events: [
-        { id: '5', at: 1_400, kind: 'mood', emoji: '😰', label: 'Anxious' },
-      ] },
-    ] }),
-    session('2', 'Zebra', { puffs: [{ n: 1, startedAt: 1_000, events: [
-      { id: '6', at: 1_100, kind: 'mood', emoji: '😶', label: 'Withdrawn' },
-      { id: '7', at: 1_200, kind: 'mood', emoji: '💭', label: 'Forgetfulness' },
-      { id: '8', at: 1_300, kind: 'mood', emoji: '💭', label: 'Forgetfull' },
-      { id: '9', at: 1_400, kind: 'mood', emoji: '🥀', label: 'Impotence' },
-    ] }] }),
+    session('1', 'Amber', {
+      puffs: [
+        {
+          n: 1,
+          startedAt: 1_000,
+          events: [
+            { id: '1', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
+            { id: '2', groupId: 'a', at: 1_100, kind: 'mood', emoji: '😄', label: 'Happy' },
+            { id: '3', at: 1_200, kind: 'mood', emoji: '😄', label: 'Unknown' },
+            { id: '4', at: 1_200, kind: 'note', text: 'Anxious' },
+          ],
+        },
+        { n: 2, startedAt: 1_300, events: [{ id: '5', at: 1_400, kind: 'mood', emoji: '😰', label: 'Anxious' }] },
+      ],
+    }),
+    session('2', 'Zebra', {
+      puffs: [
+        {
+          n: 1,
+          startedAt: 1_000,
+          events: [
+            { id: '6', at: 1_100, kind: 'mood', emoji: '😶', label: 'Withdrawn' },
+            { id: '7', at: 1_200, kind: 'mood', emoji: '💭', label: 'Forgetfulness' },
+            { id: '8', at: 1_300, kind: 'mood', emoji: '💭', label: 'Forgetfull' },
+            { id: '9', at: 1_400, kind: 'mood', emoji: '🥀', label: 'Impotence' },
+          ],
+        },
+      ],
+    }),
   ])
   assert.equal(total.positive, 2)
   assert.equal(total.negative, 5)
-  assert.deepEqual(strains.map(s => [s.name, s.positive, s.negative]), [['Amber', 2, 1], ['Zebra', 0, 4]])
+  assert.deepEqual(
+    strains.map(s => [s.name, s.positive, s.negative]),
+    [
+      ['Amber', 2, 1],
+      ['Zebra', 0, 4],
+    ],
+  )
 })

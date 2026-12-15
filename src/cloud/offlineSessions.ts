@@ -3,8 +3,7 @@ import type { Session } from '../types'
 import type { SessionRepository } from './repository'
 
 export type OfflineSessionChange =
-  | { kind: 'start'; session: Session }
-  | { kind: 'finish'; session: Session; origin: 'local' | 'cloud' }
+  { kind: 'start'; session: Session } | { kind: 'finish'; session: Session; origin: 'local' | 'cloud' }
 
 export type OfflineSessionEntry = OfflineSessionChange & { id: string; order: number }
 
@@ -32,9 +31,18 @@ export function readOfflineSessions(uid: string): OfflineSessionEntry[] {
     if (raw === null) continue // Another tab acknowledged it.
     try {
       const entry = JSON.parse(raw) as OfflineSessionEntry
-      if (!entry || !Number.isSafeInteger(entry.order) || typeof entry.id !== 'string' || key !== prefix(uid) + entry.id ||
-          !(entry.kind === 'start' && entry.session?.endedAt === undefined ||
-            entry.kind === 'finish' && entry.session?.endedAt !== undefined && (entry.origin === 'local' || entry.origin === 'cloud'))) {
+      if (
+        !entry ||
+        !Number.isSafeInteger(entry.order) ||
+        typeof entry.id !== 'string' ||
+        key !== prefix(uid) + entry.id ||
+        !(
+          (entry.kind === 'start' && entry.session?.endedAt === undefined) ||
+          (entry.kind === 'finish' &&
+            entry.session?.endedAt !== undefined &&
+            (entry.origin === 'local' || entry.origin === 'cloud'))
+        )
+      ) {
         throw new Error()
       }
       parseStoredData(JSON.stringify([entry.session]))
@@ -52,7 +60,9 @@ export function appendOfflineSession(uid: string, change: OfflineSessionChange):
   const existing = readOfflineSessions(uid)
   const last = existing[existing.length - 1]
   const entry = {
-    ...change, id: crypto.getRandomValues(new Uint32Array(4)).join('-'), order: Math.max(Date.now(), (last?.order ?? -1) + 1),
+    ...change,
+    id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+    order: Math.max(Date.now(), (last?.order ?? -1) + 1),
     // Firestore stores and reconciles events independently, including encrypted notes.
     session: { ...change.session, puffs: change.session.puffs.map(puff => ({ ...puff, events: [] })) },
   }
@@ -69,7 +79,9 @@ export function clearOfflineSessions(uid: string) {
 }
 
 export async function replayOfflineSessions(
-  uid: string, repository: Pick<SessionRepository, 'reconcileOfflineSession'>, current: () => boolean,
+  uid: string,
+  repository: Pick<SessionRepository, 'reconcileOfflineSession'>,
+  current: () => boolean,
   acknowledged: (result: Awaited<ReturnType<SessionRepository['reconcileOfflineSession']>>, session: Session) => void,
 ): Promise<void> {
   const replay = async () => {
@@ -82,7 +94,10 @@ export async function replayOfflineSessions(
       const starts = group.filter(entry => entry.kind === 'start')
       const finishes = group.filter(entry => entry.kind === 'finish')
       const latest = finishes[finishes.length - 1] ?? starts[0]
-      const result = await repository.reconcileOfflineSession(latest.session, latest.kind === 'finish' ? latest.origin : 'local')
+      const result = await repository.reconcileOfflineSession(
+        latest.session,
+        latest.kind === 'finish' ? latest.origin : 'local',
+      )
       if (!current()) return
       // A crash mid-cleanup leaves the last finish available to reconcile again.
       // New entries written during the network call belong to the next iteration.

@@ -17,8 +17,17 @@ test('generated salts use 16 random bytes and reject non-canonical or malformed 
   assert.notEqual(generated, crypto.generateNoteSalt())
   assert.equal(crypto.isNoteSalt(generated), true)
   assert.equal(Buffer.from(generated, 'base64').length, 16)
-  for (const invalid of [undefined, null, 2, '', generated.slice(0, -2), generated + ' ',
-    generated.slice(0, -3) + 'x==', 'ab'.repeat(12), '!'.repeat(22) + '==']) {
+  for (const invalid of [
+    undefined,
+    null,
+    2,
+    '',
+    generated.slice(0, -2),
+    generated + ' ',
+    generated.slice(0, -3) + 'x==',
+    'ab'.repeat(12),
+    '!'.repeat(22) + '==',
+  ]) {
     assert.equal(crypto.isNoteSalt(invalid), false)
   }
   await assert.rejects(crypto.deriveNoteKey(uid, password, 'bad'))
@@ -44,14 +53,23 @@ test('the password derives a nonextractable AES key bound to the exact account, 
   assert.equal(restored.keyId, original.keyId)
   assert.deepEqual(await crypto.decryptNote(restored, uid, sessionId, puff, encrypted), note)
   for (const key of await Promise.all([
-    crypto.deriveNoteKey(uid, password.trim(), salt), crypto.deriveNoteKey('other', password, salt),
+    crypto.deriveNoteKey(uid, password.trim(), salt),
+    crypto.deriveNoteKey('other', password, salt),
     crypto.deriveNoteKey(uid, password, crypto.generateNoteSalt()),
   ])) {
     assert.notEqual(key.keyId, original.keyId)
     await assert.rejects(crypto.decryptNote({ ...key, keyId: original.keyId }, uid, sessionId, puff, encrypted))
   }
-  const publicIdAsKey = await globalThis.crypto.subtle.importKey('raw', Buffer.from(original.keyId, 'hex'), 'AES-GCM', false, ['decrypt'])
-  await assert.rejects(crypto.decryptNote({ key: publicIdAsKey, keyId: original.keyId }, uid, sessionId, puff, encrypted))
+  const publicIdAsKey = await globalThis.crypto.subtle.importKey(
+    'raw',
+    Buffer.from(original.keyId, 'hex'),
+    'AES-GCM',
+    false,
+    ['decrypt'],
+  )
+  await assert.rejects(
+    crypto.decryptNote({ key: publicIdAsKey, keyId: original.keyId }, uid, sessionId, puff, encrypted),
+  )
 })
 
 test('each write seals the entire text with a fresh 96-bit nonce and stores only the wire fields', async () => {
@@ -72,10 +90,15 @@ test('a saved password-encrypted note opens using its original password and salt
   // Independent fixture from Node PBKDF2, HKDF, AES-GCM, and UTF-16LE encoding.
   const key = await keyForNotes()
   const saved: EncryptedNote = {
-    id: 'secret-note', at: 123, kind: 'note', groupId: 'group',
+    id: 'secret-note',
+    at: 123,
+    kind: 'note',
+    groupId: 'group',
     sealed: {
-      v: 1, keyId: '5f39385842bf8f45b5aca94520953e2a22df93b7fb7b28dc28bc576c616020ec',
-      iv: 'ABEiM0RVZneImaq7', data: 'Wlm0JdpQ9GdBNM/9Lvs1HpIePwLr+K2VsB6v+zIhOyCDvL6B0kRr97gHLYjEyVZmPvnr40xEJBXH2Rkil/aFPg==',
+      v: 1,
+      keyId: '5f39385842bf8f45b5aca94520953e2a22df93b7fb7b28dc28bc576c616020ec',
+      iv: 'ABEiM0RVZneImaq7',
+      data: 'Wlm0JdpQ9GdBNM/9Lvs1HpIePwLr+K2VsB6v+zIhOyCDvL6B0kRr97gHLYjEyVZmPvnr40xEJBXH2Rkil/aFPg==',
     },
   }
   assert.deepEqual(await crypto.decryptNote(key, uid, sessionId, puff, saved), note)
@@ -95,9 +118,14 @@ test('empty, ungrouped, and maximum-size Unicode notes round-trip within the Fir
 test('a different key, modified ciphertext, unsupported version, or changed event context cannot open a note', async () => {
   const key = await keyForNotes()
   const encrypted = await crypto.encryptNote(key, uid, sessionId, puff, note)
-  const open = (event: EncryptedNote, withKey: NoteKey = key) => crypto.decryptNote(withKey, uid, sessionId, puff, event)
-  for (const event of [{ ...encrypted, id: 'other' }, { ...encrypted, at: note.at + 1 },
-    { ...encrypted, groupId: undefined }, { ...encrypted, groupId: 'other' }]) {
+  const open = (event: EncryptedNote, withKey: NoteKey = key) =>
+    crypto.decryptNote(withKey, uid, sessionId, puff, event)
+  for (const event of [
+    { ...encrypted, id: 'other' },
+    { ...encrypted, at: note.at + 1 },
+    { ...encrypted, groupId: undefined },
+    { ...encrypted, groupId: 'other' },
+  ]) {
     await assert.rejects(open(event))
   }
   await assert.rejects(crypto.decryptNote(key, 'other', sessionId, puff, encrypted))
@@ -107,8 +135,14 @@ test('a different key, modified ciphertext, unsupported version, or changed even
   await assert.rejects(open(encrypted, otherKey))
   const bytes = Buffer.from(encrypted.sealed.data, 'base64')
   bytes[0] ^= 1
-  for (const fields of [{ data: bytes.toString('base64') }, { iv: '' }, { iv: 'AAA' },
-    { iv: '!'.repeat(16) }, { keyId: otherKey.keyId }, { v: 2 as 1 }]) {
+  for (const fields of [
+    { data: bytes.toString('base64') },
+    { iv: '' },
+    { iv: 'AAA' },
+    { iv: '!'.repeat(16) },
+    { keyId: otherKey.keyId },
+    { v: 2 as 1 },
+  ]) {
     await assert.rejects(open({ ...encrypted, sealed: { ...encrypted.sealed, ...fields } }))
   }
 })

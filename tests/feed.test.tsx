@@ -5,11 +5,20 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { Feed, groupEvents } from '../src/components/Feed'
 import type { PuffEvent } from '../src/types'
 
-const mood = (id: string, at: number, emoji = '😊', label = 'Happy'): PuffEvent => ({ id, at, kind: 'mood', emoji, label })
+const mood = (id: string, at: number, emoji = '😊', label = 'Happy'): PuffEvent => ({
+  id,
+  at,
+  kind: 'mood',
+  emoji,
+  label,
+})
 const note = (id: string, at: number, text: string): PuffEvent => ({ id, at, kind: 'note', text })
 
 test('groups emotions from one popup without modifying events', () => {
-  const events = [mood('a', 1000), mood('b', 20000, '😌', 'Relaxed'), mood('c', 61000)].map(e => ({ ...e, groupId: 'popup-1' }))
+  const events = [mood('a', 1000), mood('b', 20000, '😌', 'Relaxed'), mood('c', 61000)].map(e => ({
+    ...e,
+    groupId: 'popup-1',
+  }))
   const original = structuredClone(events)
   const rows = groupEvents(events)
   assert.equal(rows.length, 1)
@@ -24,24 +33,44 @@ test('groups emotions from one popup without modifying events', () => {
 
 test('ungrouped emotions never merge by time', () => {
   const rows = groupEvents([mood('a', 1000), mood('b', 60000), mood('c', 61001)])
-  assert.deepEqual(rows.map(r => r.ids), [['a'], ['b'], ['c']])
+  assert.deepEqual(
+    rows.map(r => r.ids),
+    [['a'], ['b'], ['c']],
+  )
 })
 
 test('only consecutive main-screen notes merge within a minute', () => {
   const rows = groupEvents([
-    note('a', 0, 'First\nline'), note('b', 60000, 'Second'), note('c', 60001, 'Third'),
-    mood('d', 60002), note('e', 60003, 'Fourth'), mood('f', 60004),
+    note('a', 0, 'First\nline'),
+    note('b', 60000, 'Second'),
+    note('c', 60001, 'Third'),
+    mood('d', 60002),
+    note('e', 60003, 'Fourth'),
+    mood('f', 60004),
   ])
-  assert.deepEqual(rows.map(r => r.ids), [['a', 'b'], ['c'], ['d'], ['e'], ['f']])
+  assert.deepEqual(
+    rows.map(r => r.ids),
+    [['a', 'b'], ['c'], ['d'], ['e'], ['f']],
+  )
   assert.equal(rows[0].text, 'First\nline\nSecond')
   assert.deepEqual(groupEvents([]), [])
 })
 
 test('feed renders grouped mood tags and multiline notes in newest row order', () => {
-  const html = renderToStaticMarkup(createElement(Feed, {
-    events: [mood('a', 0), mood('b', 1, '😌', 'Relaxed'), mood('c', 2), note('d', 3, 'First'), note('e', 4, 'Second')].map(e => ({ ...e, groupId: 'popup-1' })),
-    since: 0, emptyText: 'Empty', onRemove: () => {},
-  }))
+  const html = renderToStaticMarkup(
+    createElement(Feed, {
+      events: [
+        mood('a', 0),
+        mood('b', 1, '😌', 'Relaxed'),
+        mood('c', 2),
+        note('d', 3, 'First'),
+        note('e', 4, 'Second'),
+      ].map(e => ({ ...e, groupId: 'popup-1' })),
+      since: 0,
+      emptyText: 'Empty',
+      onRemove: () => {},
+    }),
+  )
   assert.equal((html.match(/<li /g) ?? []).length, 1)
   assert.match(html, /feed-moods/)
   assert.match(html, /×2/)
@@ -50,7 +79,6 @@ test('feed renders grouped mood tags and multiline notes in newest row order', (
   assert.ok(html.indexOf('feed-moods') < html.indexOf('First'))
 })
 
-
 test('separate popup notes remain separate even with identical timestamps', () => {
   const rows = groupEvents([
     { ...mood('a', 1000), groupId: 'one' },
@@ -58,9 +86,13 @@ test('separate popup notes remain separate even with identical timestamps', () =
     { ...mood('c', 1000), groupId: 'two' },
     { ...note('d', 1000, 'Second popup'), groupId: 'two' },
     { ...note('e', 1000, 'Text-only popup'), groupId: 'three' },
-    note('f', 1000, 'Main screen'), note('g', 1001, 'Follow-up'),
+    note('f', 1000, 'Main screen'),
+    note('g', 1001, 'Follow-up'),
   ])
-  assert.deepEqual(rows.map(r => r.ids), [['a', 'b'], ['c', 'd'], ['e'], ['f', 'g']])
+  assert.deepEqual(
+    rows.map(r => r.ids),
+    [['a', 'b'], ['c', 'd'], ['e'], ['f', 'g']],
+  )
 })
 
 test('popup note identity survives cloud reordering of simultaneous events', () => {

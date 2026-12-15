@@ -13,7 +13,9 @@ const hash = createHash('sha256').update(rules).digest('hex')
 const release = JSON.parse(await readFile(new URL('../firestore-rules.release.json', import.meta.url), 'utf8'))
 const target = project.projectId
 if (release.sha256 !== hash || release.projectId !== target) {
-  console.error('The rules or target project differ from the recorded release. Test and publish the rules before deploying the app, then record the verified release in firestore-rules.release.json.')
+  console.error(
+    'The rules or target project differ from the recorded release. Test and publish the rules before deploying the app, then record the verified release in firestore-rules.release.json.',
+  )
   console.error(`Target project: ${target}. Current rules SHA-256: ${hash}`)
   process.exitCode = 1
 } else {

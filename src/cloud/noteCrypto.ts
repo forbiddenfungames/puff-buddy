@@ -41,16 +41,32 @@ export async function deriveNoteKey(uid: string, password: string, salt: string)
   const input = utf8.encode(normalizedNotePassword(password))
   const passwordKey = await crypto.subtle.importKey('raw', input, 'PBKDF2', false, ['deriveBits'])
   input.fill(0)
-  const seed = await crypto.subtle.deriveBits({
-    name: 'PBKDF2', hash: 'SHA-256', iterations: 600_000, salt: fromBase64(salt),
-  }, passwordKey, 256)
+  const seed = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      iterations: 600_000,
+      salt: fromBase64(salt),
+    },
+    passwordKey,
+    256,
+  )
   const material = await crypto.subtle.importKey('raw', seed, 'HKDF', false, ['deriveKey', 'deriveBits'])
   new Uint8Array(seed).fill(0)
   // The public ID and the nonextractable encryption key are independent HKDF outputs.
-  const hkdf = { name: 'HKDF', hash: 'SHA-256', salt: utf8.encode(JSON.stringify(['puff-buddy:notes:password:v2', uid])) }
+  const hkdf = {
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: utf8.encode(JSON.stringify(['puff-buddy:notes:password:v2', uid])),
+  }
   const [key, id] = await Promise.all([
-    crypto.subtle.deriveKey({ ...hkdf, info: utf8.encode('puff-buddy:notes:aes-gcm:v2') },
-      material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+    crypto.subtle.deriveKey(
+      { ...hkdf, info: utf8.encode('puff-buddy:notes:aes-gcm:v2') },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    ),
     crypto.subtle.deriveBits({ ...hkdf, info: utf8.encode('puff-buddy:notes:key-id:v2') }, material, 256),
   ])
   return { key, keyId: Array.from(new Uint8Array(id), byte => byte.toString(16).padStart(2, '0')).join('') }
@@ -94,36 +110,65 @@ function decodeNoteText(bytes: ArrayBuffer): string {
 }
 
 function noteMetadata({ kind, id, at, groupId }: NoteMetadata): NoteMetadata {
-  if (kind !== 'note' || typeof id !== 'string' || !Number.isFinite(at) ||
-      (groupId !== undefined && typeof groupId !== 'string')) throw new Error('Invalid note metadata.')
+  if (
+    kind !== 'note' ||
+    typeof id !== 'string' ||
+    !Number.isFinite(at) ||
+    (groupId !== undefined && typeof groupId !== 'string')
+  )
+    throw new Error('Invalid note metadata.')
   return { kind, id, at, ...(groupId === undefined ? {} : { groupId }) }
 }
 
 function context(uid: string, sessionId: string, puff: number, event: NoteMetadata) {
-  return utf8.encode(JSON.stringify(['puff-buddy:notes:v1', uid, sessionId, puff, event.id, event.at, event.groupId ?? null]))
+  return utf8.encode(
+    JSON.stringify(['puff-buddy:notes:v1', uid, sessionId, puff, event.id, event.at, event.groupId ?? null]),
+  )
 }
 
 export async function encryptNote(
-  key: NoteKey, uid: string, sessionId: string, puff: number, event: Note,
+  key: NoteKey,
+  uid: string,
+  sessionId: string,
+  puff: number,
+  event: Note,
 ): Promise<EncryptedNote> {
   const metadata = noteMetadata(event)
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const data = await crypto.subtle.encrypt({
-    name: 'AES-GCM', iv, additionalData: context(uid, sessionId, puff, metadata), tagLength: 128,
-  }, key.key, encodeNoteText(event.text))
+  const data = await crypto.subtle.encrypt(
+    {
+      name: 'AES-GCM',
+      iv,
+      additionalData: context(uid, sessionId, puff, metadata),
+      tagLength: 128,
+    },
+    key.key,
+    encodeNoteText(event.text),
+  )
   return { ...metadata, sealed: { v: 1, keyId: key.keyId, iv: base64(iv), data: base64(new Uint8Array(data)) } }
 }
 
 export async function decryptNote(
-  key: NoteKey, uid: string, sessionId: string, puff: number, event: EncryptedNote,
+  key: NoteKey,
+  uid: string,
+  sessionId: string,
+  puff: number,
+  event: EncryptedNote,
 ): Promise<Note> {
   const metadata = noteMetadata(event)
   const { sealed } = event
   if (sealed.v !== 1 || sealed.keyId !== key.keyId) throw new Error('This key cannot open the encrypted note.')
   const iv = fromBase64(sealed.iv)
   if (iv.length !== 12) throw new Error('Invalid encrypted note IV.')
-  const bytes = await crypto.subtle.decrypt({
-    name: 'AES-GCM', iv, additionalData: context(uid, sessionId, puff, metadata), tagLength: 128,
-  }, key.key, fromBase64(sealed.data))
+  const bytes = await crypto.subtle.decrypt(
+    {
+      name: 'AES-GCM',
+      iv,
+      additionalData: context(uid, sessionId, puff, metadata),
+      tagLength: 128,
+    },
+    key.key,
+    fromBase64(sealed.data),
+  )
   return { ...metadata, text: decodeNoteText(bytes) }
 }

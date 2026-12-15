@@ -1,6 +1,6 @@
 export const journalActions = ['journal_started', 'journal_finished', 'journal_resumed', 'history_searched'] as const
 const counterEvents = [...journalActions, 'statistics_opened', 'app_opened'] as const
-export type AggregateEvent = typeof counterEvents[number]
+export type AggregateEvent = (typeof counterEvents)[number]
 export const gaConsentKey = 'puff-buddy.usage-consent.v1'
 const preferenceKey = 'puff-buddy.aggregate-counts.v1'
 const productionEndpoint = 'https://counts.forbiddenfungames.com/count'
@@ -28,7 +28,9 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
       const choice = target.localStorage.getItem(preferenceKey)
       if (choice !== null) return choice === 'enabled'
       return target.localStorage.getItem(gaConsentKey) !== 'declined'
-    } catch { return false }
+    } catch {
+      return false
+    }
   }
 
   function rememberAggregatePreference() {
@@ -38,7 +40,9 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
       if (storage.getItem(preferenceKey) !== null) return
       const previouslyDeclined = storage.getItem(gaConsentKey) === 'declined'
       storage.setItem(preferenceKey, previouslyDeclined ? 'disabled' : 'enabled')
-    } catch { disabledInTab = true }
+    } catch {
+      disabledInTab = true
+    }
   }
 
   if (configured && target) {
@@ -50,7 +54,9 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
       storageAvailable = storage.getItem(probe) === '1'
       storage.removeItem(probe)
       if (storage.getItem(gaConsentKey) === 'declined') rememberAggregatePreference()
-    } catch { storageAvailable = false }
+    } catch {
+      storageAvailable = false
+    }
   }
   let lastEnabled = getAggregateEnabled()
   function notify() {
@@ -70,11 +76,22 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
   function count(event: AggregateEvent) {
     if (!target || !counterEvents.includes(event) || !getAggregateEnabled()) return
     try {
-      void target.fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: event,
-        credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', keepalive: true,
-      }).catch(() => { /* An uncertain delivery must not be retried and counted twice. */ })
-    } catch { /* The journal works when a browser blocks fetch. */ }
+      void target
+        .fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: event,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          redirect: 'error',
+          keepalive: true,
+        })
+        .catch(() => {
+          /* An uncertain delivery must not be retried and counted twice. */
+        })
+    } catch {
+      /* The journal works when a browser blocks fetch. */
+    }
   }
 
   function trackAppOpen() {
@@ -112,7 +129,9 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
     getAggregateEnabled,
     subscribeAggregate(callback: () => void) {
       listeners.add(callback)
-      return () => { listeners.delete(callback) }
+      return () => {
+        listeners.delete(callback)
+      }
     },
     setAggregateEnabled(enabled: boolean) {
       if (!configured || !target || (enabled && aggregateBlockedByPrivacySignal())) return false
@@ -121,7 +140,9 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
         target.localStorage.setItem(preferenceKey, choice)
         storageAvailable = target.localStorage.getItem(preferenceKey) === choice
         disabledInTab = !storageAvailable
-      } catch { disabledInTab = true }
+      } catch {
+        disabledInTab = true
+      }
       notify()
       return !disabledInTab
     },
@@ -135,6 +156,16 @@ export function createAggregateCounts(endpoint: string, target?: Window, develop
 }
 
 const env = import.meta.env
-const endpoint = env?.VITE_FIREBASE_DISABLED === 'true' ? '' : env?.VITE_AGGREGATE_COUNTS_URL?.trim() ?? ''
-export const aggregateCounts = createAggregateCounts(endpoint, typeof window === 'undefined' ? undefined : window, env?.DEV)
-export const { aggregateAvailable, aggregateBlockedByPrivacySignal, getAggregateEnabled, setAggregateEnabled, subscribeAggregate } = aggregateCounts
+const endpoint = env?.VITE_FIREBASE_DISABLED === 'true' ? '' : (env?.VITE_AGGREGATE_COUNTS_URL?.trim() ?? '')
+export const aggregateCounts = createAggregateCounts(
+  endpoint,
+  typeof window === 'undefined' ? undefined : window,
+  env?.DEV,
+)
+export const {
+  aggregateAvailable,
+  aggregateBlockedByPrivacySignal,
+  getAggregateEnabled,
+  setAggregateEnabled,
+  subscribeAggregate,
+} = aggregateCounts

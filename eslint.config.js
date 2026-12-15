@@ -30,9 +30,14 @@ export default defineConfig(
     },
     rules: {
       // Like tsc's noUnusedParameters, a leading underscore marks an intentional gap.
-      '@typescript-eslint/no-unused-vars': ['error', {
-        argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_',
-      }],
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
+      ],
       '@typescript-eslint/prefer-promise-reject-errors': ['error', { allowThrowingUnknown: true }],
       // Store actions and the analytics API are closure-based objects whose
       // methods never read `this` and are passed around on their own.
@@ -68,9 +73,14 @@ export default defineConfig(
     files: ['tests/**/*.{ts,tsx}'],
     rules: {
       // The runner awaits the promise that node:test's test() returns.
-      '@typescript-eslint/no-floating-promises': ['error', {
-        allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe', 'it', 'suite'] }],
-      }],
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          allowForKnownSafeCalls: [
+            { from: 'package', package: 'node:test', name: ['test', 'describe', 'it', 'suite'] },
+          ],
+        },
+      ],
       // Test doubles and parsed fixtures are deliberately loose.
       ...untypedValues,
       '@typescript-eslint/no-explicit-any': 'off',

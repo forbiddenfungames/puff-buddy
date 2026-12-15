@@ -92,21 +92,37 @@ test('the journal footer and overview link directly to the same policy on both h
 })
 
 const memory = new Map<string, string>()
-const session = { id: 'guest', date: '2026-10-10', startedAt: 1, endedAt: 2, grams: 1, strain: { name: 'Test', type: 'hybrid' as const }, puffs: [] }
+const session = {
+  id: 'guest',
+  date: '2026-10-10',
+  startedAt: 1,
+  endedAt: 2,
+  grams: 1,
+  strain: { name: 'Test', type: 'hybrid' as const },
+  puffs: [],
+}
 const store: Store = { version: 1, active: null, sessions: [session] }
 beforeEach(() => {
   memory.clear()
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => memory.set(key, value),
-    removeItem: (key: string) => memory.delete(key),
-    key: (i: number) => [...memory.keys()][i], get length() { return memory.size },
-  } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+      key: (i: number) => [...memory.keys()][i],
+      get length() {
+        return memory.size
+      },
+    },
+  })
 })
 
 test('failed saves are detectable and the old record is preserved', () => {
   localStorage.setItem('puff-tracker.v1', JSON.stringify(store))
-  localStorage.setItem = () => { throw new Error('full') }
+  localStorage.setItem = () => {
+    throw new Error('full')
+  }
   assert.equal(device.saveStore({ ...store, sessions: [] }), false)
   assert.deepEqual(device.loadStore(), store)
 })
@@ -127,20 +143,24 @@ test('an unreadable local journal is not replaced with the empty fallback', () =
 })
 
 test('guest clearing deletes its drafts and sessions without touching other accounts or other apps', () => {
-  drafts.saveSetupDraft({query:'guest query'})
-  drafts.saveSetupDraft({query:'account query'}, 'alice')
+  drafts.saveSetupDraft({ query: 'guest query' })
+  drafts.saveSetupDraft({ query: 'account query' }, 'alice')
   device.saveStore(store)
   localStorage.setItem('other-site', 'unrelated')
   device.clearGuest()
-  assert.equal(drafts.loadSetupDraft().query,null)
-  assert.deepEqual(device.loadStore().sessions,[])
-  assert.equal(drafts.loadSetupDraft('alice').query,'account query')
-  assert.equal(localStorage.getItem('other-site'),'unrelated')
+  assert.equal(drafts.loadSetupDraft().query, null)
+  assert.deepEqual(device.loadStore().sessions, [])
+  assert.equal(drafts.loadSetupDraft('alice').query, 'account query')
+  assert.equal(localStorage.getItem('other-site'), 'unrelated')
 })
 
 test('a guest with unsaved edits can sign in or download an emergency backup', () => {
-  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved />)
-  const html = renderToStaticMarkup(<SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" onBackup={() => {}} />)
+  const menu = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved />,
+  )
+  const html = renderToStaticMarkup(
+    <SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" onBackup={() => {}} />,
+  )
   assert.match(html, /role="alert".*Storage full/)
   assert.match(menu, /<button(?![^>]*disabled)[^>]*>[^<]*<img[^>]+alt="Sign in with Google"/)
   assert.match(menu, /Unsaved guest changes stay in this tab/)
@@ -148,13 +168,19 @@ test('a guest with unsaved edits can sign in or download an emergency backup', (
 })
 
 test('a sign-in already in progress cannot start a second popup', () => {
-  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: true } as AuthState} />)
+  const menu = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: null, busy: true } as AuthState} />,
+  )
   assert.match(menu, /<button[^>]+disabled[^>]*><span[^>]*>Signing in…<\/span><\/button>/)
 })
 
 test('a guest read error permits login for recovery before any new edits', () => {
-  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved={false} />)
-  const html = renderToStaticMarkup(<SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" />)
+  const menu = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} unsaved={false} />,
+  )
+  const html = renderToStaticMarkup(
+    <SyncBar auth={{ user: null, busy: false } as AuthState} saveError="Storage full" />,
+  )
   assert.match(html, /role="alert".*Storage full/)
   assert.match(menu, /<button(?![^>]*disabled)[^>]*>[^<]*<img[^>]+alt="Sign in with Google"/)
 })
@@ -171,34 +197,66 @@ test('sign-in uses the bundled project even with the legacy disable flag and rej
   assert.deepEqual(resolveProject({ VITE_FIREBASE_DISABLED: 'true', VITE_FIREBASE_API_KEY: '  ' }), projectConfig)
   assert.throws(() => resolveProject({ VITE_FIREBASE_PROJECT_ID: 'staging' }), /all four/i)
   const staging = { apiKey: 'example', authDomain: 'staging.test', appId: 'abc', projectId: 'staging' }
-  assert.deepEqual(resolveProject({
-    VITE_FIREBASE_API_KEY: 'example', VITE_FIREBASE_AUTH_DOMAIN: 'staging.test',
-    VITE_FIREBASE_APP_ID: 'abc', VITE_FIREBASE_PROJECT_ID: ' staging ', VITE_FIREBASE_DISABLED: 'true',
-  }), staging)
+  assert.deepEqual(
+    resolveProject({
+      VITE_FIREBASE_API_KEY: 'example',
+      VITE_FIREBASE_AUTH_DOMAIN: 'staging.test',
+      VITE_FIREBASE_APP_ID: 'abc',
+      VITE_FIREBASE_PROJECT_ID: ' staging ',
+      VITE_FIREBASE_DISABLED: 'true',
+    }),
+    staging,
+  )
 })
 
 test('finishing a session with storage unavailable does not claim success', () => {
-  const html = renderToStaticMarkup(<SessionDetail session={session} justFinished saveState="failed" editing={false} canResume={false}
-    onDelete={()=>{}} onEdit={()=>{}} onCloseEdit={()=>{}} onBack={()=>{}} onNew={()=>{}} onResume={()=>false} onSave={()=>false} />)
+  const html = renderToStaticMarkup(
+    <SessionDetail
+      session={session}
+      justFinished
+      saveState="failed"
+      editing={false}
+      canResume={false}
+      onDelete={() => {}}
+      onEdit={() => {}}
+      onCloseEdit={() => {}}
+      onBack={() => {}}
+      onNew={() => {}}
+      onResume={() => false}
+      onSave={() => false}
+    />,
+  )
   assert.doesNotMatch(html, /Session saved/)
 })
 
 test('the account popup shows the identity above the account and Settings buttons', () => {
-  const html = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />)
-  const member = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: { uid: 'member', displayName: 'Ada Member' } } as AuthState} />)
-  for (const [menu, identity, action] of [[html, 'Guest', 'Sign in with Google'], [member, 'Ada Member', 'Sign out']]) {
+  const html = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />,
+  )
+  const member = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: { uid: 'member', displayName: 'Ada Member' } } as AuthState} />,
+  )
+  for (const [menu, identity, action] of [
+    [html, 'Guest', 'Sign in with Google'],
+    [member, 'Ada Member', 'Sign out'],
+  ]) {
     const buttons = menu.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
     assert.equal(buttons.length, 3, 'Expected Account, the sign-in or sign-out action, and Settings')
     assert.ok(buttons[1].includes(action), `Expected ${action} as the first popup action`)
     assert.ok(buttons[2].includes('Settings'), 'Expected Settings as the second popup action')
-    assert.ok(menu.includes(identity) && menu.indexOf(identity) < menu.indexOf(buttons[1]), `Expected ${identity} above the actions`)
+    assert.ok(
+      menu.includes(identity) && menu.indexOf(identity) < menu.indexOf(buttons[1]),
+      `Expected ${identity} above the actions`,
+    )
     assert.doesNotMatch(menu, /type="checkbox"/)
     assert.doesNotMatch(menu, /href="\.\/privacy\.html"/)
   }
 })
 
 test('every signed-out visitor can open Account to start Google sign-in', () => {
-  const menu = renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />)
+  const menu = renderToStaticMarkup(
+    <AccountMenu onSettings={() => {}} auth={{ user: null, busy: false } as AuthState} />,
+  )
   const trigger = menu.match(/<button\b([^>]*)>(.*?)<\/button>/)
   assert.ok(trigger)
   assert.match(trigger[1], /aria-label="Account"/)
@@ -221,11 +279,20 @@ test('the account button uses the profile photo and the popup shows the name whe
 
 test('members can sign out after writes settle or when only durable account records await replay', () => {
   const auth = { user: { email: 'member@example.com' } } as AuthState
-  const menu = (pending: boolean, canSignOutWithPending = false) => renderToStaticMarkup(<AccountMenu onSettings={() => {}} auth={auth}
-    cloud={{ ready: true, pending, canSignOutWithPending } as CloudState} />)
+  const menu = (pending: boolean, canSignOutWithPending = false) =>
+    renderToStaticMarkup(
+      <AccountMenu
+        onSettings={() => {}}
+        auth={auth}
+        cloud={{ ready: true, pending, canSignOutWithPending } as CloudState}
+      />,
+    )
   assert.match(menu(false), /member@example.com/)
   assert.doesNotMatch(menu(false), /Sign in with Google/)
-  const signOutButton = (pending: boolean, durableOnly = false) => menu(pending, durableOnly).match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(button => button.includes('Sign out'))
+  const signOutButton = (pending: boolean, durableOnly = false) =>
+    menu(pending, durableOnly)
+      .match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
+      ?.find(button => button.includes('Sign out'))
   assert.match(signOutButton(true) ?? '', /^<button[^>]+disabled/)
   assert.match(signOutButton(false) ?? '', /^<button(?![^>]*disabled)[^>]*>/)
   assert.match(signOutButton(true, true) ?? '', /^<button(?![^>]*disabled)[^>]*>/)
@@ -235,12 +302,26 @@ test('deleting an account requires fresh proof and a complete wipe before Auth d
   const { eraseWithReauthentication } = await import('../src/cloud/accountPrivacy')
   const steps: string[] = []
   const flow = {
-    verify: async () => { steps.push('verify') },
+    verify: async () => {
+      steps.push('verify')
+    },
     sameUser: () => true,
-    erase: async () => { steps.push('erase'); return true },
-    removeLogin: async () => { steps.push('remove') },
+    erase: async () => {
+      steps.push('erase')
+      return true
+    },
+    removeLogin: async () => {
+      steps.push('remove')
+    },
   }
-  await assert.rejects(eraseWithReauthentication({ ...flow, verify: async () => { throw Error('cancel') } }))
+  await assert.rejects(
+    eraseWithReauthentication({
+      ...flow,
+      verify: async () => {
+        throw Error('cancel')
+      },
+    }),
+  )
   assert.deepEqual(steps, [])
   await assert.rejects(eraseWithReauthentication({ ...flow, sameUser: () => false }))
   assert.deepEqual(steps, ['verify'])
@@ -249,14 +330,24 @@ test('deleting an account requires fresh proof and a complete wipe before Auth d
   assert.deepEqual(steps, ['verify'])
   steps.length = 0
   await eraseWithReauthentication(flow)
-  assert.deepEqual(steps, ['verify','erase','remove'])
+  assert.deepEqual(steps, ['verify', 'erase', 'remove'])
 })
 
 test('a sync outage does not block exporting the cache or forgetting the device', async () => {
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
-  const html = renderToStaticMarkup(<SettingsScreen store={store} busy synced
-    onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  const html = renderToStaticMarkup(
+    <SettingsScreen
+      store={store}
+      busy
+      synced
+      onImport={() => {
+        throw Error('unavailable')
+      }}
+      privacy={{
+        account: { email: 'test@example.com', pending: false, forget: async () => {}, erase: async () => {} },
+      }}
+    />,
+  )
   assert.doesNotMatch(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Forget this device/)
   assert.match(html, /<button[^>]*disabled[^>]*>Import backup/)
@@ -264,9 +355,21 @@ test('a sync outage does not block exporting the cache or forgetting the device'
 
 test('Settings waits for account history before offering a complete journal export', async () => {
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
-  const render = (dataState: 'loading' | 'cached') => renderToStaticMarkup(<SettingsScreen
-    store={store} busy synced dataState={dataState} onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  const render = (dataState: 'loading' | 'cached') =>
+    renderToStaticMarkup(
+      <SettingsScreen
+        store={store}
+        busy
+        synced
+        dataState={dataState}
+        onImport={() => {
+          throw Error('unavailable')
+        }}
+        privacy={{
+          account: { email: 'test@example.com', pending: false, forget: async () => {}, erase: async () => {} },
+        }}
+      />,
+    )
   const loading = render('loading')
   assert.match(loading, /<fieldset[^>]*disabled[^>]*>[\s\S]*Export backup/)
   assert.doesNotMatch(loading, /Your account has/)
@@ -278,17 +381,33 @@ test('Settings waits for account history before offering a complete journal expo
 })
 
 test('a failed listener can be retried while a saved edit awaits its acknowledgement', () => {
-  const bar = (loadFailed: boolean) => renderToStaticMarkup(<SyncBar auth={{} as AuthState}
-    cloud={{ error: 'Connection failed', pending: true, loadFailed } as CloudState} />)
+  const bar = (loadFailed: boolean) =>
+    renderToStaticMarkup(
+      <SyncBar
+        auth={{} as AuthState}
+        cloud={{ error: 'Connection failed', pending: true, loadFailed } as CloudState}
+      />,
+    )
   assert.match(bar(true), /<button(?![^>]*disabled)[^>]*>Retry sync/)
   assert.match(bar(false), /<button[^>]*disabled[^>]*>Retry sync/)
 })
 
 test('Settings exposes import and privacy before an account requests export data', async () => {
   const { SettingsScreen } = await import('../src/screens/SettingsScreen')
-  const html = renderToStaticMarkup(<SettingsScreen store={store} busy={false} synced
-    onRequestJournal={() => {}} onImport={() => { throw Error('unavailable') }}
-    privacy={{ account: { email:'test@example.com', pending:false, forget:async()=>{}, erase:async()=>{} } }} />)
+  const html = renderToStaticMarkup(
+    <SettingsScreen
+      store={store}
+      busy={false}
+      synced
+      onRequestJournal={() => {}}
+      onImport={() => {
+        throw Error('unavailable')
+      }}
+      privacy={{
+        account: { email: 'test@example.com', pending: false, forget: async () => {}, erase: async () => {} },
+      }}
+    />,
+  )
   assert.match(html, /Prepare export/)
   assert.doesNotMatch(html, /Your account has|Export backup \(JSON\)/)
   assert.match(html, /<button(?![^>]*disabled)[^>]*>Import backup/)
@@ -298,8 +417,14 @@ test('Settings exposes import and privacy before an account requests export data
 test('privacy settings explain automatic offline storage and how to clear account copies', async () => {
   const { PrivacySettings } = await import('../src/components/PrivacySettings')
   const guest = renderToStaticMarkup(<PrivacySettings busy={false} options={{}} />)
-  const member = renderToStaticMarkup(<PrivacySettings busy={false}
-    options={{ account: { email: 'member@example.com', pending: false, forget: async () => {}, erase: async () => {} } }} />)
+  const member = renderToStaticMarkup(
+    <PrivacySettings
+      busy={false}
+      options={{
+        account: { email: 'member@example.com', pending: false, forget: async () => {}, erase: async () => {} },
+      }}
+    />,
+  )
   assert.doesNotMatch(guest, /type="checkbox"/)
   assert.match(member, /sessions.*offline/i)
   assert.match(member, /after sign-out/i)

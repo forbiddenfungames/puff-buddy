@@ -3,7 +3,11 @@ import type { Puff } from '../types'
 import { Ember } from './Ember'
 
 /** Native touch scrolling and snapping, with a mouse drag equivalent. */
-export function PuffCarousel({ puffs, selectedN, onSelect }: {
+export function PuffCarousel({
+  puffs,
+  selectedN,
+  onSelect,
+}: {
   puffs: Puff[]
   selectedN: number
   onSelect: (n: number) => void
@@ -68,7 +72,10 @@ export function PuffCarousel({ puffs, selectedN, onSelect }: {
     let distance = Infinity
     items.current.forEach((item, n) => {
       const delta = Math.abs(item.offsetLeft + item.offsetWidth / 2 - middle)
-      if (delta < distance) { closest = n; distance = delta }
+      if (delta < distance) {
+        closest = n
+        distance = delta
+      }
     })
     return closest
   }
@@ -174,7 +181,9 @@ export function PuffCarousel({ puffs, selectedN, onSelect }: {
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
           onLostPointerCapture={finishDrag}
-          onPointerLeave={() => { if (!drag.current?.moved) drag.current = null }}
+          onPointerLeave={() => {
+            if (!drag.current?.moved) drag.current = null
+          }}
           onClickCapture={e => {
             if (!suppressClick.current) return
             e.preventDefault()
@@ -187,8 +196,13 @@ export function PuffCarousel({ puffs, selectedN, onSelect }: {
             <button
               type="button"
               key={p.n}
-              ref={el => { if (el) items.current.set(p.n, el); else items.current.delete(p.n) }}
-              className={'puff-orb' + (p.n === selectedN ? ' is-selected' : '') + (p.n === active.n ? ' is-active' : '')}
+              ref={el => {
+                if (el) items.current.set(p.n, el)
+                else items.current.delete(p.n)
+              }}
+              className={
+                'puff-orb' + (p.n === selectedN ? ' is-selected' : '') + (p.n === active.n ? ' is-active' : '')
+              }
               aria-label={`Puff ${index + 1}, ${p.n === active.n ? 'active' : 'completed'}`}
               aria-pressed={p.n === selectedN}
               aria-controls="puff-detail"
@@ -198,22 +212,46 @@ export function PuffCarousel({ puffs, selectedN, onSelect }: {
               <span className="puff-orb-art" aria-hidden="true">
                 <Ember n={index + 1} startedAt={p.startedAt} endedAt={p.endedAt ?? puffs[index + 1]?.startedAt} />
               </span>
-              <span className="puff-orb-status">{p.n === active.n ? <><span className="live-dot" /> Active</> : 'Completed'}</span>
+              <span className="puff-orb-status">
+                {p.n === active.n ? (
+                  <>
+                    <span className="live-dot" /> Active
+                  </>
+                ) : (
+                  'Completed'
+                )}
+              </span>
             </button>
           ))}
         </div>
-        {puffs.length > 1 && <>
-          <button type="button" className="puff-nav puff-nav-prev" aria-label="Previous puff" disabled={selectedIndex === 0} onClick={() => select(puffs[selectedIndex - 1].n)}>
-            <span aria-hidden="true">←</span>
-          </button>
-          <button type="button" className="puff-nav puff-nav-next" aria-label="Next puff" disabled={selectedIndex === puffs.length - 1} onClick={() => select(puffs[selectedIndex + 1].n)}>
-            <span aria-hidden="true">→</span>
-          </button>
-        </>}
+        {puffs.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="puff-nav puff-nav-prev"
+              aria-label="Previous puff"
+              disabled={selectedIndex === 0}
+              onClick={() => select(puffs[selectedIndex - 1].n)}
+            >
+              <span aria-hidden="true">←</span>
+            </button>
+            <button
+              type="button"
+              className="puff-nav puff-nav-next"
+              aria-label="Next puff"
+              disabled={selectedIndex === puffs.length - 1}
+              onClick={() => select(puffs[selectedIndex + 1].n)}
+            >
+              <span aria-hidden="true">→</span>
+            </button>
+          </>
+        )}
       </div>
       {puffs.length > 1 && (
         <div className="puff-navigation">
-          <p className="puff-position" role="status">Puff {selectedIndex + 1} of {puffs.length}</p>
+          <p className="puff-position" role="status">
+            Puff {selectedIndex + 1} of {puffs.length}
+          </p>
           {selectedN === active.n ? (
             <p className="puff-swipe-hint">Drag or swipe to revisit a puff</p>
           ) : (

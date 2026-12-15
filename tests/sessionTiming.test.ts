@@ -5,8 +5,12 @@ import type { Session } from '../src/types'
 
 const first = new Date(2026, 8, 11, 23, 15).getTime()
 const session = (): Session => ({
-  id: 'forgotten', date: '2026-09-11', strain: { name: 'Test', type: 'hybrid' }, grams: 0.5,
-  startedAt: first, puffs: [{ n: 1, startedAt: first, events: [] }],
+  id: 'forgotten',
+  date: '2026-09-11',
+  strain: { name: 'Test', type: 'hybrid' },
+  grams: 0.5,
+  startedAt: first,
+  puffs: [{ n: 1, startedAt: first, events: [] }],
 })
 
 test('reminder starts at two hours since the first puff, even with a recent puff', () => {
@@ -28,7 +32,11 @@ test('end bounds preserve all recorded activity, including a later note on an ea
   const s = session()
   s.puffs[0].endedAt = first + 10_000
   s.puffs[0].events.push({ id: 'note', at: first + 50_999, kind: 'note', text: 'Late note' })
-  s.puffs.push({ n: 3, startedAt: first + 20_000, events: [{ id: 'mood', at: first + 40_000, kind: 'mood', emoji: '🙂', label: 'Happy' }] })
+  s.puffs.push({
+    n: 3,
+    startedAt: first + 20_000,
+    events: [{ id: 'mood', at: first + 40_000, kind: 'mood', emoji: '🙂', label: 'Happy' }],
+  })
   assert.equal(latestActivityAt(s), first + 50_999)
   assert.match(endTimeError(first + 50_000, latestActivityAt(s), first + 60_000), /last puff, mood or note/)
   assert.equal(endTimeError(first + 50_999, latestActivityAt(s), first + 60_000), '')

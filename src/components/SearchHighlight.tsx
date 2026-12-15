@@ -68,10 +68,15 @@ export function SearchHighlight({ text, terms }: { text: string; terms?: RegExp[
     else spans.push({ start, end })
   }
 
-  return <>
-    {spans.map(({ start, end }, i) => <Fragment key={start}>
-      {text.slice(spans[i - 1]?.end ?? 0, start)}<mark>{text.slice(start, end)}</mark>
-    </Fragment>)}
-    {text.slice(spans[spans.length - 1].end)}
-  </>
+  return (
+    <>
+      {spans.map(({ start, end }, i) => (
+        <Fragment key={start}>
+          {text.slice(spans[i - 1]?.end ?? 0, start)}
+          <mark>{text.slice(start, end)}</mark>
+        </Fragment>
+      ))}
+      {text.slice(spans[spans.length - 1].end)}
+    </>
+  )
 }

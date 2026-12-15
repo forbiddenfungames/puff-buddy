@@ -17,7 +17,8 @@ function openSetup(sessions: Pick<Session, 'strain'>[] = []) {
 }
 
 const strainInput = () => screen.getByRole('combobox', { name: 'Strain' })
-const selectedOption = () => screen.getAllByRole('option').filter(option => option.getAttribute('aria-selected') === 'true')
+const selectedOption = () =>
+  screen.getAllByRole('option').filter(option => option.getAttribute('aria-selected') === 'true')
 const onlySelected = (option: HTMLElement) => selectedOption().length === 1 && selectedOption()[0] === option
 
 test('arrow keys move through catalog matches and Enter chooses the highlighted strain', async () => {
@@ -108,7 +109,9 @@ test('the search field points screen readers at the highlighted option', async (
 test('arrow keys keep the highlighted option in view without losing the custom entry', async t => {
   const user = userEvent.setup()
   const scrolled: string[] = []
-  t.mock.method(Element.prototype, 'scrollIntoView', function (this: Element) { scrolled.push(this.id) })
+  t.mock.method(Element.prototype, 'scrollIntoView', function (this: Element) {
+    scrolled.push(this.id)
+  })
   const { started } = openSetup()
   await user.type(strainInput(), 'blue dre')
   await screen.findAllByText(/Showing \d+ of/)

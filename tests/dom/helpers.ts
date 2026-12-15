@@ -9,9 +9,15 @@ import type { AuthState } from '../../src/cloud/useAuth'
 
 /** A signed-out visitor. */
 export const guestAuth: AuthState = {
-  user: null, loading: false, busy: false, error: '',
-  login: async () => {}, confirmAccount: async () => {}, logout: async () => {},
-  forgetDevice: async () => {}, deleteAccount: async () => {},
+  user: null,
+  loading: false,
+  busy: false,
+  error: '',
+  login: async () => {},
+  confirmAccount: async () => {},
+  logout: async () => {},
+  forgetDevice: async () => {},
+  deleteAccount: async () => {},
 }
 
 /** Unmounts every rendered tree and returns the browser to a first visit. */
@@ -26,6 +32,7 @@ export function resetBrowser() {
  * Waits for a condition. Polling assert.ok instead is slow enough to time out:
  * without a message, every failure re-reads the test's source to describe it.
  */
-export const until = (condition: () => unknown, description = 'The expected state') => waitFor(() => {
-  if (!condition()) throw new Error(description + ' did not arrive.')
-})
+export const until = (condition: () => unknown, description = 'The expected state') =>
+  waitFor(() => {
+    if (!condition()) throw new Error(description + ' did not arrive.')
+  })

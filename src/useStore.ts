@@ -2,14 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { closeSession, parseStoredData, type ImportedData } from './dataio'
 import { discardSessionPuff } from './sessionPuffs'
 import {
-  activateSession, checkedEnd, currentPuffNumber, fileSession, finished, newMood, newNote, newSession, nextPuff, reopened,
-  updateSession, withDiscardedPuff, withEvent, withNextPuff, withoutEvent, withoutPuffs, withoutSession, type JournalActions,
+  activateSession,
+  checkedEnd,
+  currentPuffNumber,
+  fileSession,
+  finished,
+  newMood,
+  newNote,
+  newSession,
+  nextPuff,
+  reopened,
+  updateSession,
+  withDiscardedPuff,
+  withEvent,
+  withNextPuff,
+  withoutEvent,
+  withoutPuffs,
+  withoutSession,
+  type JournalActions,
 } from './sessionRules'
 import type { PuffEvent, Session, Store } from './types'
 import { DEVICE_KEY as KEY, prepareGuestStorage } from './cloud/deviceRecovery'
 import { clearSetupDraft } from './setupDraft'
 
-const saveWarning = 'Changes are only in this tab. Storage may be full, blocked or changed in another tab. Download a backup before leaving.'
+const saveWarning =
+  'Changes are only in this tab. Storage may be full, blocked or changed in another tab. Download a backup before leaving.'
 /** Key used before the app was renamed; migrated on first load. */
 const LEGACY_KEY = 'sesh.v1'
 
@@ -32,13 +49,20 @@ export function readGuest() {
     const store: Store = raw === null ? emptyStore() : { version: 1, ...parseStoredData(raw) }
     return { store, raw, error: '' }
   } catch {
-    return { store: emptyStore(), raw, error: raw === null
-      ? 'This browser could not open device storage. New entries will only last in this tab.'
-      : 'The saved journal could not be opened. Download the original before clearing this browser. New entries will only last in this tab.' }
+    return {
+      store: emptyStore(),
+      raw,
+      error:
+        raw === null
+          ? 'This browser could not open device storage. New entries will only last in this tab.'
+          : 'The saved journal could not be opened. Download the original before clearing this browser. New entries will only last in this tab.',
+    }
   }
 }
 
-export function loadStore(): Store { return readGuest().store }
+export function loadStore(): Store {
+  return readGuest().store
+}
 
 export function saveStore(store: Store, expected?: string | null): boolean {
   try {
@@ -95,7 +119,10 @@ export function useStore() {
 
   useEffect(() => {
     if (!unsaved) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
@@ -111,7 +138,7 @@ export function useStore() {
 
   const actions = useMemo(() => {
     const changeActive = (change: (active: Session) => Session) =>
-      setStore(s => s.active ? { ...s, active: change(s.active) } : s)
+      setStore(s => (s.active ? { ...s, active: change(s.active) } : s))
     const addEvent = (event: PuffEvent) => changeActive(a => withEvent(a, currentPuffNumber(a), event))
 
     return {
@@ -121,15 +148,25 @@ export function useStore() {
         setStore(s => activateSession(s, session))
         return true
       },
-      addMood(emoji: string, label: string, groupId?: string) { addEvent(newMood(emoji, label, groupId)) },
-      addNote(text: string, groupId?: string) { addEvent(newNote(text, groupId)) },
-      removeEvent(id) { changeActive(a => withoutEvent(a, currentPuffNumber(a), id)) },
-      anotherPuff() { changeActive(a => withNextPuff(a, nextPuff(a))) },
+      addMood(emoji: string, label: string, groupId?: string) {
+        addEvent(newMood(emoji, label, groupId))
+      },
+      addNote(text: string, groupId?: string) {
+        addEvent(newNote(text, groupId))
+      },
+      removeEvent(id) {
+        changeActive(a => withoutEvent(a, currentPuffNumber(a), id))
+      },
+      anotherPuff() {
+        changeActive(a => withNextPuff(a, nextPuff(a)))
+      },
       finishSession(endedAt?: number) {
         const active = ref.current.active
         if (!active) return null
         const end = checkedEnd(active, endedAt)
-        setStore(s => s.active?.id === active.id ? fileSession(s, finished(s.active, currentPuffNumber(s.active), end)) : s)
+        setStore(s =>
+          s.active?.id === active.id ? fileSession(s, finished(s.active, currentPuffNumber(s.active), end)) : s,
+        )
         return active.id
       },
       resumeSession(id) {
@@ -153,7 +190,9 @@ export function useStore() {
         setStore(s => updateSession(s, active.id, session => withDiscardedPuff(session, n)))
         return true
       },
-      deleteSession(id) { setStore(s => withoutSession(s, id)) },
+      deleteSession(id) {
+        setStore(s => withoutSession(s, id))
+      },
 
       /**
        * Merges a backup in: sessions already here are kept, new ones are added.

@@ -7,7 +7,10 @@ export interface SessionRecord extends Omit<Session, 'puffs' | 'endedAt'> {
   puffNumbers?: number[]
   deleted: boolean
 }
-export interface SessionTombstone { id: string; deleted: true }
+export interface SessionTombstone {
+  id: string
+  deleted: true
+}
 
 export interface PuffRecord {
   sessionId: string
@@ -23,7 +26,9 @@ export type EventRecord<Event = PuffEvent> = {
   puff: number
 } & ({ deleted: false; event: Event } | { deleted: true; event?: Event })
 
-export interface ActiveRecord { sessionId: string | null }
+export interface ActiveRecord {
+  sessionId: string | null
+}
 
 export const emptyStore = (): Store => ({ version: 1, active: null, sessions: [] })
 
@@ -31,7 +36,10 @@ export const emptyStore = (): Store => ({ version: 1, active: null, sessions: []
 export const recordId = (...parts: (string | number)[]) => encodeURIComponent(JSON.stringify(parts))
 
 export function assembleStore(
-  sessions: (SessionRecord | SessionTombstone)[], puffs: PuffRecord[], events: EventRecord[], active: ActiveRecord,
+  sessions: (SessionRecord | SessionTombstone)[],
+  puffs: PuffRecord[],
+  events: EventRecord[],
+  active: ActiveRecord,
 ): Store {
   const store = emptyStore()
   const eventMap = new Map<string, PuffEvent[]>()
@@ -55,12 +63,17 @@ export function assembleStore(
     // The separate listeners can briefly arrive out of order.
     if (rows.length !== (retained?.size ?? s.lastPuff)) continue
     const session: Session = {
-      id: s.id, date: s.date, strain: s.strain, grams: s.grams, startedAt: s.startedAt,
+      id: s.id,
+      date: s.date,
+      strain: s.strain,
+      grams: s.grams,
+      startedAt: s.startedAt,
       ...(s.lifecycleRevision === undefined ? {} : { lifecycleRevision: s.lifecycleRevision }),
       ...(s.lastPuff > (rows[rows.length - 1]?.n ?? 0) ? { lastPuff: s.lastPuff } : {}),
       ...(s.endedAt === null ? {} : { endedAt: s.endedAt }),
       puffs: rows.map(p => ({
-        n: p.n, startedAt: p.startedAt,
+        n: p.n,
+        startedAt: p.startedAt,
         ...(p.endedAt === null ? {} : { endedAt: p.endedAt }),
         events: (eventMap.get(recordId(s.id, p.n)) ?? []).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id)),
       })),

@@ -7,36 +7,70 @@ import { SessionDetail } from '../src/screens/SessionDetail'
 import type { Session } from '../src/types'
 
 const session: Session = {
-  id: 'saved', date: '2026-12-07', strain: { name: 'Blue Dream', type: 'hybrid' }, grams: 1,
-  startedAt: 1000, endedAt: 600000,
+  id: 'saved',
+  date: '2026-12-07',
+  strain: { name: 'Blue Dream', type: 'hybrid' },
+  grams: 1,
+  startedAt: 1000,
+  endedAt: 600000,
   puffs: [
-    { n: 1, startedAt: 1000, endedAt: 180000, events: [
-      { id: 'a', kind: 'note', at: 2000, text: 'First note\nsecond line' },
-      { id: 'b', kind: 'mood', at: 3000, emoji: '😄', label: 'Happy' },
-      { id: 'c', kind: 'note', at: 90000, text: 'Second note' },
-      { id: 'd', kind: 'mood', at: 92000, emoji: '😌', label: 'Relaxed' },
-    ] },
-    { n: 4, startedAt: 180000, endedAt: 600000, events: [
-      { id: 'e', kind: 'mood', at: 181000, emoji: '😄', label: 'Happy' },
-      { id: 'f', kind: 'mood', at: 182000, emoji: '🎯', label: 'Focused' },
-      { id: 'g', kind: 'mood', at: 183000, emoji: '🎨', label: 'Creative' },
-      { id: 'h', kind: 'mood', at: 184000, emoji: '😴', label: 'Sleepy', groupId: 'popup' },
-      { id: 'i', kind: 'note', at: 184000, text: 'Popup note', groupId: 'popup' },
-      { id: 'j', kind: 'note', at: 184000, text: 'Last note' },
-    ] },
+    {
+      n: 1,
+      startedAt: 1000,
+      endedAt: 180000,
+      events: [
+        { id: 'a', kind: 'note', at: 2000, text: 'First note\nsecond line' },
+        { id: 'b', kind: 'mood', at: 3000, emoji: '😄', label: 'Happy' },
+        { id: 'c', kind: 'note', at: 90000, text: 'Second note' },
+        { id: 'd', kind: 'mood', at: 92000, emoji: '😌', label: 'Relaxed' },
+      ],
+    },
+    {
+      n: 4,
+      startedAt: 180000,
+      endedAt: 600000,
+      events: [
+        { id: 'e', kind: 'mood', at: 181000, emoji: '😄', label: 'Happy' },
+        { id: 'f', kind: 'mood', at: 182000, emoji: '🎯', label: 'Focused' },
+        { id: 'g', kind: 'mood', at: 183000, emoji: '🎨', label: 'Creative' },
+        { id: 'h', kind: 'mood', at: 184000, emoji: '😴', label: 'Sleepy', groupId: 'popup' },
+        { id: 'i', kind: 'note', at: 184000, text: 'Popup note', groupId: 'popup' },
+        { id: 'j', kind: 'note', at: 184000, text: 'Last note' },
+      ],
+    },
   ],
 }
 
-function history(sessions = [session], active: Session | null = null, query = '', tab: 'sessions' | 'statistics' = 'sessions', strain?: string, filters: string[] = [], emotions: HistoryEmotion[] = []) {
-  return renderToStaticMarkup(<HistoryScreen store={{ version: 1, sessions, active }}
-    tab={tab} onTabChange={() => {}} search={{ query, filters, emotions }} onSearchChange={() => {}}
-    strain={strain} onStrainChange={() => {}}
-    onOpenActive={() => {}} onEdit={() => {}} />)
+function history(
+  sessions = [session],
+  active: Session | null = null,
+  query = '',
+  tab: 'sessions' | 'statistics' = 'sessions',
+  strain?: string,
+  filters: string[] = [],
+  emotions: HistoryEmotion[] = [],
+) {
+  return renderToStaticMarkup(
+    <HistoryScreen
+      store={{ version: 1, sessions, active }}
+      tab={tab}
+      onTabChange={() => {}}
+      search={{ query, filters, emotions }}
+      onSearchChange={() => {}}
+      strain={strain}
+      onStrainChange={() => {}}
+      onOpenActive={() => {}}
+      onEdit={() => {}}
+    />,
+  )
 }
 
 test('History renders twenty finished cards at a time and searches beyond the first page', () => {
-  const sessions = Array.from({ length: 25 }, (_, i) => ({ ...session, id: String(i),
-    strain: { ...session.strain, name: i === 24 ? 'Oldest match' : 'Blue Dream' } }))
+  const sessions = Array.from({ length: 25 }, (_, i) => ({
+    ...session,
+    id: String(i),
+    strain: { ...session.strain, name: i === 24 ? 'Oldest match' : 'Blue Dream' },
+  }))
   const first = history(sessions)
   assert.equal(first.match(/<article\b/g)?.length, 20)
   assert.match(first, /Show more sessions/)
@@ -45,9 +79,20 @@ test('History renders twenty finished cards at a time and searches beyond the fi
 })
 
 test('offline Statistics shows available records and identifies the scope of its totals', () => {
-  const html = renderToStaticMarkup(<HistoryScreen store={{ version: 1, sessions: [session], active: null }}
-    cached journalLoaded tab="statistics" onTabChange={() => {}} onStrainChange={() => {}}
-    search={{ query: '', filters: [], emotions: [] }} onSearchChange={() => {}} onOpenActive={() => {}} onEdit={() => {}} />)
+  const html = renderToStaticMarkup(
+    <HistoryScreen
+      store={{ version: 1, sessions: [session], active: null }}
+      cached
+      journalLoaded
+      tab="statistics"
+      onTabChange={() => {}}
+      onStrainChange={() => {}}
+      search={{ query: '', filters: [], emotions: [] }}
+      onSearchChange={() => {}}
+      onOpenActive={() => {}}
+      onEdit={() => {}}
+    />,
+  )
   assert.match(html, /Cached totals/)
   assert.match(html, /Blue Dream/)
   assert.doesNotMatch(html, /All-time totals/)
@@ -63,17 +108,28 @@ test('History opens on Sessions and offers a separate Statistics tab', () => {
 
 test('Statistics shows all saved sessions and per-strain values independent of search and the active session', () => {
   const other: Session = {
-    ...session, id: 'other', strain: { name: 'Sunrise', type: 'sativa' }, grams: 0.125,
-    startedAt: 0, endedAt: 61 * 60_000,
+    ...session,
+    id: 'other',
+    strain: { name: 'Sunrise', type: 'sativa' },
+    grams: 0.125,
+    startedAt: 0,
+    endedAt: 61 * 60_000,
     puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'mood', id: 'k', at: 1, label: 'Anxious', emoji: '😰' }] }],
   }
   const active = { ...session, id: 'active', endedAt: undefined, strain: { ...other.strain, name: 'Live strain' } }
   const html = history([other, session], active, 'sunrise', 'statistics')
   assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*>(?:(?!<\/button>).)*Statistics<\/button>/)
   assert.doesNotMatch(html, /Live strain|Search history|First note|Edit session|Session timeline/)
-  const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = (markup: string) =>
+    markup
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
   const summary = html.match(/<dl\b[^>]*>(.*?)<\/dl>/)?.[1] ?? ''
-  assert.equal(text(summary), 'Sessions 2 Puffs 3 Grams 1.125 Total time 1h 10m Positive moods 6 Negative moods 1 Notes 4')
+  assert.equal(
+    text(summary),
+    'Sessions 2 Puffs 3 Grams 1.125 Total time 1h 10m Positive moods 6 Negative moods 1 Notes 4',
+  )
   const rows = [...html.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/g)].map(row => text(row[1]))
   assert.equal(rows[0], 'Strain Sessions Puffs Grams Total time Positive moods Negative moods Notes')
   assert.deepEqual(rows.slice(1), ['Blue Dream 1 2 1 9m 6 0 4', 'Sunrise 1 1 0.125 1h 01m 0 1 0'])
@@ -91,7 +147,16 @@ test('every strain heading is a sort button, with Sessions descending on first r
   const html = history([other, session, { ...session, id: 'repeat' }], null, '', 'statistics')
   const head = html.match(/<thead>(.*?)<\/thead>/)?.[1] ?? ''
   const labels = [...head.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map(m => m[1].replace(/<[^>]+>/g, '').trim())
-  assert.deepEqual(labels, ['Strain', 'Sessions', 'Puffs', 'Grams', 'Total time', 'Positive moods', 'Negative moods', 'Notes'])
+  assert.deepEqual(labels, [
+    'Strain',
+    'Sessions',
+    'Puffs',
+    'Grams',
+    'Total time',
+    'Positive moods',
+    'Negative moods',
+    'Notes',
+  ])
   assert.equal(head.match(/aria-sort=/g)?.length, 1)
   assert.match(head, /<th\b[^>]*aria-sort="descending"[^>]*>.*?Sessions.*?<svg aria-hidden="true"/)
   assert.equal(head.match(/<svg\b/g)?.length, 1)
@@ -107,13 +172,19 @@ test('Statistics explains when totals will appear if the only session is still a
 test('each Statistics strain name opens the saved sessions in that group', () => {
   const second = { ...session, id: 'later', strain: { ...session.strain, name: 'BLUE-DREAM' }, puffs: [] }
   const similar = { ...session, id: 'similar', strain: { ...session.strain, name: 'Blue Dream #2' } }
-  const mention = { ...session, id: 'mention', strain: { ...session.strain, name: 'Sunrise' },
-    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'note' as const, id: 'a', at: 1, text: 'Like Blue Dream' }] }] }
+  const mention = {
+    ...session,
+    id: 'mention',
+    strain: { ...session.strain, name: 'Sunrise' },
+    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'note' as const, id: 'a', at: 1, text: 'Like Blue Dream' }] }],
+  }
   const saved = [session, second, similar, mention]
   const active = { ...session, id: 'active', endedAt: undefined }
   const stats = history(saved, active, '', 'statistics')
   assert.doesNotMatch(stats, /Open in Leafly/)
-  const names = [...stats.matchAll(/<button[^>]*aria-label="Show sessions for [^"]+"[^>]*>(.*?)<\/button>/g)].map(m => m[1])
+  const names = [...stats.matchAll(/<button[^>]*aria-label="Show sessions for [^"]+"[^>]*>(.*?)<\/button>/g)].map(
+    m => m[1],
+  )
   assert.deepEqual(names, ['Blue Dream', 'Blue Dream #2', 'Sunrise'])
 
   const html = history(saved, active, '', 'sessions', 'Blue Dream')
@@ -133,7 +204,10 @@ test('only the selected strain filter has a leaf before its name', () => {
   const html = history([session], null, '', 'sessions', 'Blue Dream', ['first'], [{ emoji: '😄', label: 'Happy' }])
   const filters = html.match(/<button[^>]*class="history-filter"[^>]*>.*?<\/button>/g) ?? []
   assert.equal(filters.length, 3)
-  assert.match(filters[0], /Clear strain filter for Blue Dream".*<img[^>]*src="\.\/puff-buddy\.svg"[^>]*alt="".*Blue Dream/)
+  assert.match(
+    filters[0],
+    /Clear strain filter for Blue Dream".*<img[^>]*src="\.\/puff-buddy\.svg"[^>]*alt="".*Blue Dream/,
+  )
   assert.doesNotMatch(filters.slice(1).join(''), /<img|<svg/)
 })
 
@@ -148,9 +222,21 @@ test('the unnamed statistics group and filters with no remaining sessions are us
 })
 
 function detail(editing: boolean, canResume = true, justFinished = false, input = session) {
-  return renderToStaticMarkup(<SessionDetail session={input} editing={editing} canResume={canResume}
-    justFinished={justFinished} onBack={() => {}} onNew={() => {}} onEdit={() => {}} onCloseEdit={() => {}}
-    onSave={() => true} onDelete={() => {}} onResume={() => true} />)
+  return renderToStaticMarkup(
+    <SessionDetail
+      session={input}
+      editing={editing}
+      canResume={canResume}
+      justFinished={justFinished}
+      onBack={() => {}}
+      onNew={() => {}}
+      onEdit={() => {}}
+      onCloseEdit={() => {}}
+      onSave={() => true}
+      onDelete={() => {}}
+      onResume={() => true}
+    />,
+  )
 }
 
 test('a card lists each note separately in timestamp order, retaining line breaks and ties', () => {
@@ -293,7 +379,9 @@ test('History searches across fields and filters the active card without showing
 
 test('History suggests each matching saved strain once, with exact names first', () => {
   const saved = ['Super Amnesia', 'Amnesia Haze', 'Amnesia', 'AMNESIA', 'Amnesia-Haze', 'Mango'].map((name, i) => ({
-    ...session, id: String(i), strain: { ...session.strain, name },
+    ...session,
+    id: String(i),
+    strain: { ...session.strain, name },
   }))
   saved[5].puffs = [{ n: 1, startedAt: 0, events: [{ kind: 'note', id: 'm', at: 1, text: 'Amnesia' }] }]
   const active = { ...session, endedAt: undefined, strain: { ...session.strain, name: 'Amnesia Live' } }
@@ -322,11 +410,19 @@ test('strain suggestions respect keyword filters and match custom names without 
 
 test('Happy filters on recorded emotions, excluding notes, strain names and longer labels', () => {
   const happy = { emoji: '😄', label: 'Happy' }
-  const note: Session = { ...session, id: 'note', strain: { name: 'Mango', type: 'hybrid' },
-    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'note', id: 'n', at: 1, text: 'happy 😄' }] }] }
+  const note: Session = {
+    ...session,
+    id: 'note',
+    strain: { name: 'Mango', type: 'hybrid' },
+    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'note', id: 'n', at: 1, text: 'happy 😄' }] }],
+  }
   const name = { ...session, id: 'name', strain: { ...session.strain, name: 'Happy Haze' }, puffs: [] }
-  const longer: Session = { ...session, id: 'longer', strain: { name: 'Mint', type: 'hybrid' },
-    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'mood', id: 'm', at: 1, label: 'Unhappy', emoji: '🙁' }] }] }
+  const longer: Session = {
+    ...session,
+    id: 'longer',
+    strain: { name: 'Mint', type: 'hybrid' },
+    puffs: [{ n: 1, startedAt: 0, events: [{ kind: 'mood', id: 'm', at: 1, label: 'Unhappy', emoji: '🙁' }] }],
+  }
   const saved = [note, name, longer, session]
   const broad = history(saved, null, 'HApp')
   assert.equal(broad.match(/<article/g)?.length, 4)
@@ -355,7 +451,10 @@ test('emotions combine with other emotions, exact strains and keywords in one se
   assert.equal(exact.match(/<article/g)?.length, 1)
   assert.match(exact, /Clear emotion filter for Focused/)
   assert.doesNotMatch(exact, /Blue Dream Haze|<mark>/)
-  assert.match(history(saved, null, '', 'sessions', undefined, ['unrelated'], [happy]), /No matching sessions.*Show all sessions/)
+  assert.match(
+    history(saved, null, '', 'sessions', undefined, ['unrelated'], [happy]),
+    /No matching sessions.*Show all sessions/,
+  )
   const active = { ...session, id: 'active', endedAt: undefined }
   assert.match(history([], active, 'happy'), /Filter by emotion Happy/)
   assert.match(history([missing], active, '', 'sessions', undefined, [], [focused]), /Active session/)
@@ -365,7 +464,10 @@ test('keyword chips below search narrow strain results alongside any live text',
   const other = { ...session, id: 'other', strain: { ...session.strain, name: 'Sunrise' } }
   const noNotes = { ...session, id: 'blank', puffs: [] }
   const html = history([other, session, noNotes], null, 'happy', 'sessions', 'Blue Dream', ['Popup note', '2 puffs'])
-  assert.match(html, /type="search".*Clear strain filter for Blue Dream.*Clear keyword filter for Popup note.*Clear keyword filter for 2 puffs/)
+  assert.match(
+    html,
+    /type="search".*Clear strain filter for Blue Dream.*Clear keyword filter for Popup note.*Clear keyword filter for 2 puffs/,
+  )
   assert.equal(html.match(/<article/g)?.length, 1)
   assert.match(html, /Popup note<\/span>/)
   assert.match(html, /<mark>Happy<\/mark>/)
@@ -439,11 +541,19 @@ test('structured searches match punctuation and either grams spelling inside a n
 })
 
 test('saved and active History cards show the New Session type chip below the name', () => {
-  for (const [type, label] of [['indica', 'Indica'], ['sativa', 'Sativa'], ['hybrid', 'Hybrid'], ['unknown', 'Custom']] as const) {
+  for (const [type, label] of [
+    ['indica', 'Indica'],
+    ['sativa', 'Sativa'],
+    ['hybrid', 'Hybrid'],
+    ['unknown', 'Custom'],
+  ] as const) {
     const input = { ...session, strain: { name: 'Sample', type } }
     for (const html of [history([input]), history([], { ...input, endedAt: undefined })]) {
       assert.doesNotMatch(html, /class="type-dot/)
-      assert.match(html, new RegExp(`Sample.*</h2>.*class="card-meta"><span class="type-chip type-${type}">.*${label}.*2 puffs`))
+      assert.match(
+        html,
+        new RegExp(`Sample.*</h2>.*class="card-meta"><span class="type-chip type-${type}">.*${label}.*2 puffs`),
+      )
     }
   }
 })

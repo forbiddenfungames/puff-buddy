@@ -34,9 +34,25 @@ export interface TrackerProps {
   loadStrainHistory?: () => Promise<Pick<Session, 'strain'>[]>
 }
 
-export function Tracker({ store, actions, account, sync, busy, userId, recovery, privacy, saveState,
-  historyLoaded = true, historyRequested, requestJournal, historyPage, watchSession,
-  dataState, loadStrainHistory, navigation }: TrackerProps & { navigation: ReturnType<typeof useNavigation> }) {
+export function Tracker({
+  store,
+  actions,
+  account,
+  sync,
+  busy,
+  userId,
+  recovery,
+  privacy,
+  saveState,
+  historyLoaded = true,
+  historyRequested,
+  requestJournal,
+  historyPage,
+  watchSession,
+  dataState,
+  loadStrainHistory,
+  navigation,
+}: TrackerProps & { navigation: ReturnType<typeof useNavigation> }) {
   const { view, navigate: setView, back } = navigation
   const [historySearch, setHistorySearch] = useState(emptyHistorySearch)
   const live = store.active
@@ -46,7 +62,10 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
       setView({ name: live?.id === view.id ? 'session' : 'history' }, true)
     } else if (view.name === 'session' && view.dialog) {
       const dialog = view.dialog
-      if (dialog.id !== live?.id || (dialog.name === 'discard' && (!live || live.puffs.length < 2 || !live.puffs.some(p => p.n === dialog.puff)))) {
+      if (
+        dialog.id !== live?.id ||
+        (dialog.name === 'discard' && (!live || live.puffs.length < 2 || !live.puffs.some(p => p.n === dialog.puff)))
+      ) {
         setView({ name: 'session' }, true)
       }
     }
@@ -59,25 +78,32 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
     }
     return resumed
   }
-  const history = () => <HistoryScreen store={store}
-    page={historyLoaded ? undefined : historyPage} watchSession={watchSession}
-    journalLoaded={historyLoaded} cached={dataState === 'cached'}
-    tab={view.name === 'history' ? view.tab : undefined}
-    onTabChange={tab => {
-      if (view.name !== 'history' || (view.tab ?? 'sessions') !== tab) setView({ name: 'history', tab })
-    }}
-    strain={view.name === 'history' ? view.strain : undefined}
-    onStrainChange={strain => setView({ name: 'history', strain })}
-    search={historySearch} onSearchChange={next => {
-      if (!historySearch.query.trim() && next.query.trim()) trackUsage('history_searched')
-      if (next.query.trim() || next.filters.length || next.emotions.length) requestJournal?.()
-      setHistorySearch(next)
-    }}
-    onOpenActive={() => setView({ name: 'session' })}
-    onEdit={id => {
-      setView({ name: 'detail', id })
-      setView({ name: 'detail', id, editing: true })
-    }} />
+  const history = () => (
+    <HistoryScreen
+      store={store}
+      page={historyLoaded ? undefined : historyPage}
+      watchSession={watchSession}
+      journalLoaded={historyLoaded}
+      cached={dataState === 'cached'}
+      tab={view.name === 'history' ? view.tab : undefined}
+      onTabChange={tab => {
+        if (view.name !== 'history' || (view.tab ?? 'sessions') !== tab) setView({ name: 'history', tab })
+      }}
+      strain={view.name === 'history' ? view.strain : undefined}
+      onStrainChange={strain => setView({ name: 'history', strain })}
+      search={historySearch}
+      onSearchChange={next => {
+        if (!historySearch.query.trim() && next.query.trim()) trackUsage('history_searched')
+        if (next.query.trim() || next.filters.length || next.emotions.length) requestJournal?.()
+        setHistorySearch(next)
+      }}
+      onOpenActive={() => setView({ name: 'session' })}
+      onEdit={id => {
+        setView({ name: 'detail', id })
+        setView({ name: 'detail', id, editing: true })
+      }}
+    />
+  )
 
   let content: JSX.Element
   let screen: UsageScreen | null
@@ -104,13 +130,25 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
         onNew={() => setView({ name: 'session' })}
       />
     ) : (
-      <p className="sync-copy" role="status">{dataState === 'cached' ? 'Reconnect to load this session.' : 'Loading session…'}</p>
+      <p className="sync-copy" role="status">
+        {dataState === 'cached' ? 'Reconnect to load this session.' : 'Loading session…'}
+      </p>
     )
   } else if (view.name === 'settings') {
     screen = 'settings'
-    content = <SettingsScreen store={store} onImport={actions.importData} synced={!!userId} recovery={recovery}
-      busy={busy} privacy={privacy} saveFailed={saveState === 'failed'} dataState={dataState}
-      onRequestJournal={historyRequested || historyLoaded ? undefined : requestJournal} />
+    content = (
+      <SettingsScreen
+        store={store}
+        onImport={actions.importData}
+        synced={!!userId}
+        recovery={recovery}
+        busy={busy}
+        privacy={privacy}
+        saveFailed={saveState === 'failed'}
+        dataState={dataState}
+        onRequestJournal={historyRequested || historyLoaded ? undefined : requestJournal}
+      />
+    )
   } else if (view.name === 'history') {
     screen = view.tab === 'statistics' ? 'statistics' : 'history'
     content = history()
@@ -140,9 +178,16 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
     )
   } else {
     screen = 'setup'
-    content = <SetupScreen onStart={input => {
-      if (actions.startSession(input)) trackUsage('journal_started')
-    }} sessions={store.sessions} userId={userId} loadStrainHistory={loadStrainHistory} />
+    content = (
+      <SetupScreen
+        onStart={input => {
+          if (actions.startSession(input)) trackUsage('journal_started')
+        }}
+        sessions={store.sessions}
+        userId={userId}
+        loadStrainHistory={loadStrainHistory}
+      />
+    )
   }
 
   useEffect(() => {
@@ -154,9 +199,16 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
   return (
     <div className="app">
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => setView({ name: 'session' })} aria-label={`Puff Buddy — ${live ? 'Live session' : 'New session'}`}>
+        <button
+          type="button"
+          className="brand"
+          onClick={() => setView({ name: 'session' })}
+          aria-label={`Puff Buddy — ${live ? 'Live session' : 'New session'}`}
+        >
           <AppLogo className="brand-mark" size={47} />
-          <span className="brand-name">Puff <span className="brand-sub">Buddy</span></span>
+          <span className="brand-name">
+            Puff <span className="brand-sub">Buddy</span>
+          </span>
           {live && <span className="brand-live" title="Session in progress" />}
         </button>
         <div className="header-actions">
@@ -167,7 +219,10 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
               aria-current={view.name === 'session' ? 'page' : undefined}
               onClick={() => setView({ name: 'session' })}
             >
-              <span className="tab-icon" aria-hidden="true">{live ? '●' : '+'}</span> {live ? 'Live' : 'New session'}
+              <span className="tab-icon" aria-hidden="true">
+                {live ? '●' : '+'}
+              </span>{' '}
+              {live ? 'Live' : 'New session'}
             </button>
             <button
               type="button"
@@ -176,20 +231,32 @@ export function Tracker({ store, actions, account, sync, busy, userId, recovery,
               onClick={() => setView({ name: 'history' })}
             >
               History
-              {historyLoaded && !dataState && store.sessions.length > 0 && <span className="tab-count">{store.sessions.length}</span>}
+              {historyLoaded && !dataState && store.sessions.length > 0 && (
+                <span className="tab-count">{store.sessions.length}</span>
+              )}
             </button>
           </nav>
-          <AccountMenu {...account} settingsActive={view.name === 'settings'}
-            onSettings={() => setView({ name: 'settings' })} />
+          <AccountMenu
+            {...account}
+            settingsActive={view.name === 'settings'}
+            onSettings={() => setView({ name: 'settings' })}
+          />
         </div>
       </header>
       {sync}
       {view.name !== 'settings' && <UsageConsentPrompt />}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
-        <fieldset className="tracker-fields" disabled={busy && view.name !== 'settings' && view.name !== 'history'} aria-busy={busy}>{content}</fieldset>
+        <fieldset
+          className="tracker-fields"
+          disabled={busy && view.name !== 'settings' && view.name !== 'history'}
+          aria-busy={busy}
+        >
+          {content}
+        </fieldset>
       </main>
       <div className="app-footer">
-        v{__APP_VERSION__} · Built <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
+        v{__APP_VERSION__} · Built{' '}
+        <time dateTime={__BUILD_TIME__}>{__BUILD_TIME__.replace('T', ' ').slice(0, 19)} UTC</time>
       </div>
     </div>
   )

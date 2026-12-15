@@ -19,18 +19,22 @@ export interface ImportedData {
 /** Full backup: finished sessions plus any session in progress. This is the file Import reads. */
 export function exportJSON(store: Store): string {
   // Keep the file compact so indentation never consumes the import budget.
-  return JSON.stringify({
-    app: 'puff-tracker',
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    sessions: store.sessions,
-    active: store.active,
-  }, (key, value: unknown) => key === 'lifecycleRevision' ? undefined : value)
+  return JSON.stringify(
+    {
+      app: 'puff-tracker',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      sessions: store.sessions,
+      active: store.active,
+    },
+    (key, value: unknown) => (key === 'lifecycleRevision' ? undefined : value),
+  )
 }
 
 function onlyFields(value: unknown, keys: string[]) {
-  return !!value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).every(key => keys.includes(key))
+  return (
+    !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key))
+  )
 }
 
 function validId(value: unknown): value is string {
@@ -51,45 +55,84 @@ export function isSession(x: unknown): x is Session {
 }
 
 function validSession(x: unknown, enforceLimits: boolean): x is Session {
-  if (!onlyFields(x, ['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'lifecycleRevision', 'puffs'])) return false
+  if (
+    !onlyFields(x, ['id', 'date', 'strain', 'grams', 'startedAt', 'endedAt', 'lastPuff', 'lifecycleRevision', 'puffs'])
+  )
+    return false
   const s = x as Partial<Session>
-  if (s.lifecycleRevision !== undefined && (!Number.isSafeInteger(s.lifecycleRevision) || s.lifecycleRevision < 0)) return false
-  if (!validId(s.id) || !validDate(s.date) || !timestamp(s.startedAt) ||
-      (s.endedAt !== undefined && !timestamp(s.endedAt)) ||
-      typeof s.grams !== 'number' || !Number.isFinite(s.grams) || s.grams <= 0) return false
+  if (s.lifecycleRevision !== undefined && (!Number.isSafeInteger(s.lifecycleRevision) || s.lifecycleRevision < 0))
+    return false
+  if (
+    !validId(s.id) ||
+    !validDate(s.date) ||
+    !timestamp(s.startedAt) ||
+    (s.endedAt !== undefined && !timestamp(s.endedAt)) ||
+    typeof s.grams !== 'number' ||
+    !Number.isFinite(s.grams) ||
+    s.grams <= 0
+  )
+    return false
   if (enforceLimits && recordId(s.id).length > MAX_DOCUMENT_ID_BYTES) return false
   const strain = s.strain
-  if (!strain || !onlyFields(strain, ['name', 'type', 'custom']) ||
-      typeof strain.name !== 'string' || !strain.name.trim() || (enforceLimits && strain.name.length > MAX_STRAIN_LENGTH) ||
-      !['indica', 'sativa', 'hybrid', 'unknown'].includes(strain.type) ||
-      (strain.custom !== undefined && typeof strain.custom !== 'boolean')) return false
+  if (
+    !strain ||
+    !onlyFields(strain, ['name', 'type', 'custom']) ||
+    typeof strain.name !== 'string' ||
+    !strain.name.trim() ||
+    (enforceLimits && strain.name.length > MAX_STRAIN_LENGTH) ||
+    !['indica', 'sativa', 'hybrid', 'unknown'].includes(strain.type) ||
+    (strain.custom !== undefined && typeof strain.custom !== 'boolean')
+  )
+    return false
   if (!Array.isArray(s.puffs) || (!s.puffs.length && s.endedAt === undefined)) return false
 
-  let last = 0, points = s.puffs.length
+  let last = 0,
+    points = s.puffs.length
   for (const p of s.puffs) {
-    if (!onlyFields(p, ['n', 'startedAt', 'endedAt', 'events']) ||
-        !Number.isSafeInteger(p.n) || p.n <= last || p.n >= Number.MAX_SAFE_INTEGER ||
-        !timestamp(p.startedAt) || (p.endedAt !== undefined && !timestamp(p.endedAt)) ||
-        !Array.isArray(p.events)) return false
+    if (
+      !onlyFields(p, ['n', 'startedAt', 'endedAt', 'events']) ||
+      !Number.isSafeInteger(p.n) ||
+      p.n <= last ||
+      p.n >= Number.MAX_SAFE_INTEGER ||
+      !timestamp(p.startedAt) ||
+      (p.endedAt !== undefined && !timestamp(p.endedAt)) ||
+      !Array.isArray(p.events)
+    )
+      return false
     if (enforceLimits && recordId(s.id, p.n).length > MAX_DOCUMENT_ID_BYTES) return false
     last = p.n
     points += p.events.length
     if (enforceLimits && points > MAX_TIMELINE_POINTS) return false
     const ids = new Set<string>()
     for (const e of p.events) {
-      if (!e || !validId(e.id) || ids.has(e.id) || !timestamp(e.at) ||
-          (e.groupId !== undefined && !validId(e.groupId))) return false
+      if (!e || !validId(e.id) || ids.has(e.id) || !timestamp(e.at) || (e.groupId !== undefined && !validId(e.groupId)))
+        return false
       if (enforceLimits && recordId(s.id, p.n, e.id).length > MAX_DOCUMENT_ID_BYTES) return false
       ids.add(e.id)
       if (e.kind === 'note') {
-        if (!onlyFields(e, ['id', 'groupId', 'at', 'kind', 'text']) ||
-            typeof e.text !== 'string' || (enforceLimits && e.text.length > MAX_NOTE_LENGTH)) return false
-      } else if (e.kind !== 'mood' || !onlyFields(e, ['id', 'groupId', 'at', 'kind', 'emoji', 'label']) ||
-          typeof e.emoji !== 'string' || !e.emoji || e.emoji.length > 128 ||
-          typeof e.label !== 'string' || !e.label || e.label.length > 1024) return false
+        if (
+          !onlyFields(e, ['id', 'groupId', 'at', 'kind', 'text']) ||
+          typeof e.text !== 'string' ||
+          (enforceLimits && e.text.length > MAX_NOTE_LENGTH)
+        )
+          return false
+      } else if (
+        e.kind !== 'mood' ||
+        !onlyFields(e, ['id', 'groupId', 'at', 'kind', 'emoji', 'label']) ||
+        typeof e.emoji !== 'string' ||
+        !e.emoji ||
+        e.emoji.length > 128 ||
+        typeof e.label !== 'string' ||
+        !e.label ||
+        e.label.length > 1024
+      )
+        return false
     }
   }
-  return s.lastPuff === undefined || (Number.isSafeInteger(s.lastPuff) && s.lastPuff >= last && s.lastPuff < Number.MAX_SAFE_INTEGER)
+  return (
+    s.lastPuff === undefined ||
+    (Number.isSafeInteger(s.lastPuff) && s.lastPuff >= last && s.lastPuff < Number.MAX_SAFE_INTEGER)
+  )
 }
 
 /** Accepts a Puff Buddy export ({ sessions, active }) or a bare array of sessions. */
@@ -117,8 +160,10 @@ function parseData(text: string, enforceLimits: boolean): ImportedData {
     list = data
   } else if (data && typeof data === 'object') {
     const o = data as { sessions?: unknown; active?: unknown; app?: unknown; version?: unknown }
-    if ((o.version !== undefined && o.version !== 1) ||
-        (o.app !== undefined && o.app !== 'puff-tracker' && o.app !== 'sesh'))
+    if (
+      (o.version !== undefined && o.version !== 1) ||
+      (o.app !== undefined && o.app !== 'puff-tracker' && o.app !== 'sesh')
+    )
       throw new Error('Expected a Puff Buddy version 1 backup.')
     if (Array.isArray(o.sessions)) {
       list = o.sessions
@@ -189,7 +234,15 @@ export function sessionsToCSV(sessions: Session[]): string {
   const rows: string[] = [CSV_COLUMNS.join(',')]
   const ordered = [...sessions].sort((a, b) => a.startedAt - b.startedAt)
   for (const s of ordered) {
-    const base = [s.id, s.date, s.strain.name, s.strain.type, s.grams, fmtLocal(s.startedAt), s.endedAt ? fmtLocal(s.endedAt) : '']
+    const base = [
+      s.id,
+      s.date,
+      s.strain.name,
+      s.strain.type,
+      s.grams,
+      fmtLocal(s.startedAt),
+      s.endedAt ? fmtLocal(s.endedAt) : '',
+    ]
     for (const [index, p] of s.puffs.entries()) {
       const puffBase = [...base, index + 1, fmtLocal(p.startedAt), p.endedAt ? fmtLocal(p.endedAt) : '']
       if (p.events.length === 0) {
@@ -198,7 +251,10 @@ export function sessionsToCSV(sessions: Session[]): string {
       }
       for (const ev of p.events) {
         const secs = Math.round((ev.at - p.startedAt) / 1000)
-        const tail = ev.kind === 'mood' ? [fmtLocal(ev.at), secs, 'mood', ev.emoji, ev.label, ''] : [fmtLocal(ev.at), secs, 'note', '', '', ev.text]
+        const tail =
+          ev.kind === 'mood'
+            ? [fmtLocal(ev.at), secs, 'mood', ev.emoji, ev.label, '']
+            : [fmtLocal(ev.at), secs, 'note', '', '', ev.text]
         rows.push([...puffBase, ...tail].map(cell).join(','))
       }
     }
@@ -227,5 +283,7 @@ export function dateStamp(): string {
 /** Approximate size of what's stored, e.g. "12 KB". */
 export function storeSize(store: Store): string {
   const bytes = new Blob([JSON.stringify(store)]).size
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

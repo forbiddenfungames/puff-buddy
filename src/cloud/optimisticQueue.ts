@@ -15,13 +15,20 @@ interface Change {
 export class OptimisticQueue {
   private changes: Change[] = []
 
-  constructor(private base: Store, private publish: (store: Store, pending: boolean) => void,
-    private failed: (error: unknown) => void) {}
+  constructor(
+    private base: Store,
+    private publish: (store: Store, pending: boolean) => void,
+    private failed: (error: unknown) => void,
+  ) {}
 
-  get pending() { return this.changes.length > 0 }
-  get pendingBarrier() { return this.changes.some(change => !change.independentEvent) }
+  get pending() {
+    return this.changes.length > 0
+  }
+  get pendingBarrier() {
+    return this.changes.some(change => !change.independentEvent)
+  }
   get store() {
-    return this.changes.reduce((store, change) => change.observed ? store : change.apply(store), this.base)
+    return this.changes.reduce((store, change) => (change.observed ? store : change.apply(store)), this.base)
   }
 
   receive(store: Store) {
@@ -40,7 +47,9 @@ export class OptimisticQueue {
     this.advance()
   }
 
-  private emit() { this.publish(this.store, this.pending) }
+  private emit() {
+    this.publish(this.store, this.pending)
+  }
 
   private advance() {
     while (this.changes[0]?.saved && this.changes[0].observed) this.changes.shift()
@@ -53,18 +62,21 @@ export class OptimisticQueue {
 
   private send(change: Change) {
     change.started = true
-    void Promise.resolve().then(change.save).then(() => {
-      change.saved = true
-      if (change.confirmed(this.base)) change.observed = true
-      this.advance()
-      this.emit()
-    }).catch(error => {
-      // Cancel unsent actions that might depend on a failed predecessor.
-      // Other events already handed to Firestore still need acknowledgement.
-      this.changes = this.changes.filter(c => c.started && c !== change)
-      this.advance()
-      this.emit()
-      this.failed(error)
-    })
+    void Promise.resolve()
+      .then(change.save)
+      .then(() => {
+        change.saved = true
+        if (change.confirmed(this.base)) change.observed = true
+        this.advance()
+        this.emit()
+      })
+      .catch(error => {
+        // Cancel unsent actions that might depend on a failed predecessor.
+        // Other events already handed to Firestore still need acknowledgement.
+        this.changes = this.changes.filter(c => c.started && c !== change)
+        this.advance()
+        this.emit()
+        this.failed(error)
+      })
   }
 }

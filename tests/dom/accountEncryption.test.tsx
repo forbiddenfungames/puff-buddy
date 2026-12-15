@@ -1,5 +1,19 @@
 import './register'
-import { calls, failure, goOffline, goOnline, google, keyStorage, person, policyServer, resetCloud, server, settle, trustedKeys, vault } from './fakeCloud'
+import {
+  calls,
+  failure,
+  goOffline,
+  goOnline,
+  google,
+  keyStorage,
+  person,
+  policyServer,
+  resetCloud,
+  server,
+  settle,
+  trustedKeys,
+  vault,
+} from './fakeCloud'
 import { until } from './helpers'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
@@ -22,11 +36,19 @@ const off = (from: NoteKey = key) => ({ version: 2, keyId: from.keyId, status: '
 /** Signs in and shows the key that the journal would receive. */
 function Account() {
   const auth = useAuth()
-  return auth.user && <AccountEncryption auth={auth}>{(opened, setting) => <>
-    <h1>Journal</h1>
-    <p>Key: {opened?.keyId ?? 'none'}</p>
-    {setting(false)}
-  </>}</AccountEncryption>
+  return (
+    auth.user && (
+      <AccountEncryption auth={auth}>
+        {(opened, setting) => (
+          <>
+            <h1>Journal</h1>
+            <p>Key: {opened?.keyId ?? 'none'}</p>
+            {setting(false)}
+          </>
+        )}
+      </AccountEncryption>
+    )
+  )
 }
 async function openAccount(data?: unknown) {
   google.client.currentUser = person('alice')
@@ -64,9 +86,14 @@ async function disable(user: User) {
 /** Holds the migration until the returned function is called. */
 function pauseVault() {
   let finish!: () => void
-  const paused = new Promise<void>(resolve => { finish = resolve })
+  const paused = new Promise<void>(resolve => {
+    finish = resolve
+  })
   vault.work = () => paused
-  return async () => { finish(); await settle() }
+  return async () => {
+    finish()
+    await settle()
+  }
 }
 
 test('the journal stays closed until the server confirms that notes are not encrypted', async () => {
@@ -103,7 +130,7 @@ test('turning encryption on hides the journal until every note is encrypted', as
   await finish()
   const { keyId } = policyServer.data as { keyId: string }
   await openedWith(keyId)
-  assert.deepEqual(policyServer.data, { ...policyServer.data as object, version: 2, status: 'ready' })
+  assert.deepEqual(policyServer.data, { ...(policyServer.data as object), version: 2, status: 'ready' })
   assert.equal(trustedKeys.size, 0, 'the browser is not trusted unless asked')
 })
 
@@ -178,7 +205,9 @@ test('turning encryption off needs the Google account, then retires the trusted 
   const { user } = await openAccount(policy('ready'))
   await openedWith(key.keyId)
 
-  google.popup = () => { throw failure('auth/popup-closed-by-user') }
+  google.popup = () => {
+    throw failure('auth/popup-closed-by-user')
+  }
   await disable(user)
   assert.match((await screen.findByRole('alert')).textContent, /cancelled/)
   assert.ok(!calls.includes('decrypt notes'))
@@ -207,7 +236,9 @@ test('an interrupted decryption can be finished after unlocking', async () => {
 })
 
 test('interrupted encryption resumes after unlocking, and again after a lost connection', async () => {
-  vault.work = async () => { throw failure('unavailable') }
+  vault.work = async () => {
+    throw failure('unavailable')
+  }
   const { user } = await openAccount(policy('migrating'))
   await unlock(user)
   await screen.findByRole('heading', { name: 'Finish encrypting your notes' })
@@ -228,7 +259,9 @@ test('an unreadable or unknown encryption setting never opens the journal', asyn
   assert.match(screen.getByRole('alert').textContent, /unfamiliar encryption setting/)
   assert.ok(!journal())
 
-  act(() => { for (const watch of policyServer.watches) watch.fail() })
+  act(() => {
+    for (const watch of policyServer.watches) watch.fail()
+  })
   assert.match(screen.getByRole('alert').textContent, /Could not verify journal encryption/)
   assert.ok(!journal())
 

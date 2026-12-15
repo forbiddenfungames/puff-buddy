@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { EventEmitter, on } from 'node:events'
 import { test, type TestContext } from 'node:test'
-import { collection, disableNetwork, doc, enableNetwork, getDocFromServer, getDocsFromCache, getDocsFromServer, query, waitForPendingWrites, where, type Firestore } from 'firebase/firestore'
+import {
+  collection,
+  disableNetwork,
+  doc,
+  enableNetwork,
+  getDocFromServer,
+  getDocsFromCache,
+  getDocsFromServer,
+  query,
+  waitForPendingWrites,
+  where,
+  type Firestore,
+} from 'firebase/firestore'
 import { closeSession, exportJSON, parseImport } from '../../src/dataio'
 import type { Session } from '../../src/types'
 import { deriveNoteKey, generateNoteSalt } from '../../src/cloud/noteCrypto'
@@ -9,8 +21,12 @@ import { enablePasswordEncryption } from '../../src/cloud/noteVault'
 import { SessionRepository, type CloudSnapshot, type JournalScope } from '../../src/cloud/repository'
 
 const session = (id: string): Session => ({
-  id, date: '2026-12-01', strain: { name: 'Test', type: 'hybrid' }, grams: 1,
-  startedAt: 1000, puffs: [{ n: 1, startedAt: 1000, events: [] }],
+  id,
+  date: '2026-12-01',
+  strain: { name: 'Test', type: 'hybrid' },
+  grams: 1,
+  startedAt: 1000,
+  puffs: [{ n: 1, startedAt: 1000, events: [] }],
 })
 const note = (id: string) => ({ id, kind: 'note' as const, at: 1100, groupId: 'entry', text: 'Private text ' + id })
 const mood = { id: 'mood', kind: 'mood' as const, at: 1200, groupId: 'entry', emoji: '🙂', label: 'Happy' }
@@ -18,8 +34,15 @@ const mood = { id: 'mood', kind: 'mood' as const, at: 1200, groupId: 'entry', em
 function watch(t: TestContext, repo: SessionRepository, scope: JournalScope) {
   const changes = new EventEmitter()
   const stream = on(changes, 'update', { signal: t.signal })
-  const stop = repo.subscribe(s => changes.emit('update', s), e => changes.emit('error', e), scope)
-  t.after(async () => { stop(); await stream.return?.() })
+  const stop = repo.subscribe(
+    s => changes.emit('update', s),
+    e => changes.emit('error', e),
+    scope,
+  )
+  t.after(async () => {
+    stop()
+    await stream.return?.()
+  })
   return async (matches: (snapshot: CloudSnapshot) => boolean) => {
     for (;;) {
       const { value } = await stream.next()
@@ -39,8 +62,14 @@ export function registerEncryptedRepositoryCases(clients: () => { dbA: Firestore
     const policy = await getDocFromServer(doc(dbB, 'users/alice/security/notes'))
     assert.deepEqual(policy.data(), { version: 2, keyId: key.keyId, salt, status: 'ready' })
     const restored = await deriveNoteKey('alice', password, policy.get('salt'))
-    return { dbA, dbB, key, salt, a: new SessionRepository(dbA, 'alice', key),
-      b: new SessionRepository(dbB, 'alice', restored) }
+    return {
+      dbA,
+      dbB,
+      key,
+      salt,
+      a: new SessionRepository(dbA, 'alice', key),
+      b: new SessionRepository(dbB, 'alice', restored),
+    }
   }
 
   test('enabled repositories encrypt imported and live notes, and expose plaintext to every journal view and export', async t => {
@@ -89,7 +118,10 @@ export function registerEncryptedRepositoryCases(clients: () => { dbA: Firestore
       await assert.rejects(reader.read(), /password|encrypted note/i)
       for (const scope of ['all', 'active', { sessionId: 'active' }] as const) {
         const receive = watch(t, reader, scope)
-        await assert.rejects(receive(snapshot => !snapshot.cached && !snapshot.incomplete), /password|encrypted note/i)
+        await assert.rejects(
+          receive(snapshot => !snapshot.cached && !snapshot.incomplete),
+          /password|encrypted note/i,
+        )
       }
     }
   })
@@ -110,9 +142,13 @@ export function registerEncryptedRepositoryCases(clients: () => { dbA: Firestore
       // The SDK can already answer server queries while WebCrypto is busy.
       // A finish that waits only for SDK writes would see this same empty query.
       await waitForPendingWrites(dbB)
-      const before = await getDocsFromServer(query(collection(dbB, 'users/alice/events'), where('sessionId', '==', local.id)))
+      const before = await getDocsFromServer(
+        query(collection(dbB, 'users/alice/events'), where('sessionId', '==', local.id)),
+      )
       assert.equal(before.empty, true)
-    } finally { delay.resolve() }
+    } finally {
+      delay.resolve()
+    }
     await adding
     assert.equal(await finishing, 'changed')
     assert.equal((await a.read()).active?.id, local.id)
@@ -126,14 +162,24 @@ export function registerEncryptedRepositoryCases(clients: () => { dbA: Firestore
     await disableNetwork(dbB)
     let writes: Promise<void[]>
     try {
-      writes = Promise.all([b.addEvent('offline', 1, note('remove')), b.removeEvent('offline', 1, 'remove'),
-        b.addEvent('offline', 1, note('keep'))])
-      await receive(s => s.cached && s.pending && s.store.active?.puffs[0].events.length === 1
-        && s.store.active.puffs[0].events[0].id === 'keep')
+      writes = Promise.all([
+        b.addEvent('offline', 1, note('remove')),
+        b.removeEvent('offline', 1, 'remove'),
+        b.addEvent('offline', 1, note('keep')),
+      ])
+      await receive(
+        s =>
+          s.cached &&
+          s.pending &&
+          s.store.active?.puffs[0].events.length === 1 &&
+          s.store.active.puffs[0].events[0].id === 'keep',
+      )
       const rows = await getDocsFromCache(collection(dbB, 'users/alice/events'))
       assert.equal(rows.docs.find(d => d.get('event.id') === 'keep')?.get('event.text'), undefined)
       assert.ok(rows.docs.find(d => d.get('event.id') === 'keep')?.get('event.sealed.data'))
-    } finally { await enableNetwork(dbB) }
+    } finally {
+      await enableNetwork(dbB)
+    }
     await writes
     await receive(s => !s.cached && !s.pending && s.store.active?.puffs[0].events[0]?.id === 'keep')
     await a.finish('offline', 1, 2000)

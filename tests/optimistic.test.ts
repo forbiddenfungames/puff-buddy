@@ -5,21 +5,56 @@ import { optimisticActions } from '../src/cloud/optimisticActions'
 import type { SessionRepository } from '../src/cloud/repository'
 import type { Session, Store } from '../src/types'
 
-const initial = (): Store => ({ version: 1, sessions: [], active: {
-  id: 'session', date: '2026-09-28', strain: { name: 'Test', type: 'hybrid' }, grams: 1,
-  startedAt: 1, puffs: [{ n: 1, startedAt: 1, events: [] }],
-} })
+const initial = (): Store => ({
+  version: 1,
+  sessions: [],
+  active: {
+    id: 'session',
+    date: '2026-09-28',
+    strain: { name: 'Test', type: 'hybrid' },
+    grams: 1,
+    startedAt: 1,
+    puffs: [{ n: 1, startedAt: 1, events: [] }],
+  },
+})
 const tick = () => new Promise(resolve => setImmediate(resolve))
 function harness(store = initial()) {
   const calls: { name: string; args: any[]; resolve: () => void; reject: (e: Error) => void }[] = []
   const errors: unknown[] = []
-  let visible = store, pending = false
-  const queue = new OptimisticQueue(store, (next, saving) => { visible = next; pending = saving }, e => errors.push(e))
-  const repository = new Proxy({}, { get: (_, name) => (...args: any[]) => new Promise<void>((resolve, reject) => {
-    calls.push({ name: String(name), args, resolve, reject })
-  }) }) as SessionRepository
+  let visible = store,
+    pending = false
+  const queue = new OptimisticQueue(
+    store,
+    (next, saving) => {
+      visible = next
+      pending = saving
+    },
+    e => errors.push(e),
+  )
+  const repository = new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args: any[]) =>
+          new Promise<void>((resolve, reject) => {
+            calls.push({ name: String(name), args, resolve, reject })
+          }),
+    },
+  ) as SessionRepository
   const actions = optimisticActions(repository, queue, () => true)
-  return { queue, actions, calls, errors, get visible() { return visible }, get pending() { return pending } }
+  return {
+    queue,
+    actions,
+    calls,
+    errors,
+    get visible() {
+      return visible
+    },
+    get pending() {
+      return pending
+    },
+  }
 }
 
 test('only an accepted start counts as a new journal session', () => {
@@ -38,9 +73,11 @@ test('a disconnected start and finish persist the same session and user-selected
     needed: () => true,
     record: (kind, session) => {
       saved.push(session)
-      h.queue.receive(kind === 'start'
-        ? { version: 1, active: session, sessions: [] }
-        : { version: 1, active: null, sessions: [session] })
+      h.queue.receive(
+        kind === 'start'
+          ? { version: 1, active: session, sessions: [] }
+          : { version: 1, active: null, sessions: [session] },
+      )
       return true
     },
   })
@@ -51,8 +88,13 @@ test('a disconnected start and finish persist the same session and user-selected
   assert.equal(actions.finishSession(200), saved[0].id)
   assert.equal(actions.finishSession(), null)
   assert.equal(saved.length, 2)
-  assert.deepEqual(saved[1], { ...input, id: saved[0].id, startedAt: 200, endedAt: 200,
-    puffs: [{ n: 1, startedAt: 200, endedAt: 200, events: [] }] })
+  assert.deepEqual(saved[1], {
+    ...input,
+    id: saved[0].id,
+    startedAt: 200,
+    endedAt: 200,
+    puffs: [{ n: 1, startedAt: 200, endedAt: 200, events: [] }],
+  })
   await tick()
   assert.deepEqual(h.errors, [])
 })
@@ -61,7 +103,8 @@ test('an offline save failure keeps the start form or live session open', () => 
   const live = initial()
   const h = harness(live)
   const actions = optimisticActions({} as SessionRepository, h.queue, () => true, {
-    needed: () => true, record: () => false,
+    needed: () => true,
+    record: () => false,
   })
   assert.equal(actions.finishSession(), null)
   assert.deepEqual(h.visible.active, live.active)
@@ -76,7 +119,10 @@ test('rapid puff taps render immediately and save in order, preserving tap times
   const first = h.visible
   h.actions.anotherPuff()
   const second = h.visible
-  assert.deepEqual(second.active!.puffs.map(p => p.n), [1, 2, 3])
+  assert.deepEqual(
+    second.active!.puffs.map(p => p.n),
+    [1, 2, 3],
+  )
   assert.equal(h.pending, true)
   await tick()
   assert.equal(h.calls.length, 1)
@@ -110,13 +156,19 @@ test('notes and finish after a puff target the new puff and remain instant', asy
   assert.equal(finished.active, null)
   assert.equal(finished.sessions.length, 1)
   await tick()
-  h.queue.receive(puff); h.calls[0].resolve(); await tick()
+  h.queue.receive(puff)
+  h.calls[0].resolve()
+  await tick()
   assert.equal(h.calls[1].name, 'addEvent')
   assert.equal(h.calls[1].args[1], 2)
-  h.queue.receive(note); h.calls[1].resolve(); await tick()
+  h.queue.receive(note)
+  h.calls[1].resolve()
+  await tick()
   assert.equal(h.calls[2].name, 'finish')
   assert.equal(h.calls[2].args[1], 2)
-  h.queue.receive(finished); h.calls[2].resolve(); await tick()
+  h.queue.receive(finished)
+  h.calls[2].resolve()
+  await tick()
   assert.equal(h.pending, false)
 })
 
@@ -147,9 +199,14 @@ test('discard then another puff preserves monotonically increasing storage ident
   assert.equal(h.actions.discardPuff(2), true)
   const discarded = h.visible
   h.actions.anotherPuff()
-  assert.deepEqual(h.visible.active!.puffs.map(p => p.n), [1, 3])
+  assert.deepEqual(
+    h.visible.active!.puffs.map(p => p.n),
+    [1, 3],
+  )
   await tick()
-  h.queue.receive(discarded); h.calls[0].resolve(); await tick()
+  h.queue.receive(discarded)
+  h.calls[0].resolve()
+  await tick()
   assert.equal(h.calls[1].args[1], 1)
 })
 
@@ -185,7 +242,10 @@ test('independent notes reach Firestore even while an earlier note is offline', 
   const both = h.visible
   h.actions.finishSession()
   await tick()
-  assert.deepEqual(h.calls.map(c=>c.name), ['addEvent','addEvent'])
+  assert.deepEqual(
+    h.calls.map(c => c.name),
+    ['addEvent', 'addEvent'],
+  )
   h.queue.receive(both)
   h.calls[1].resolve()
   await tick()

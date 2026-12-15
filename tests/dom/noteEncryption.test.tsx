@@ -14,13 +14,30 @@ type Call = [name: string, ...details: unknown[]]
 
 function openSetting(overrides: Partial<ComponentProps<typeof EncryptionSetting>> = {}) {
   const calls: Call[] = []
-  render(<EncryptionSetting enabled={false} busy={false} remembered={false} email="sam@example.test"
-    onEnable={async (value, remember) => { calls.push(['enable', value, remember]) }}
-    onVerifyPassword={async value => { calls.push(['verify', value]) }}
-    onSetTrust={async remember => { calls.push(['trust', remember]) }}
-    onLock={async () => { calls.push(['lock']) }}
-    onDisable={async remember => { calls.push(['disable', remember]) }}
-    {...overrides} />)
+  render(
+    <EncryptionSetting
+      enabled={false}
+      busy={false}
+      remembered={false}
+      email="sam@example.test"
+      onEnable={async (value, remember) => {
+        calls.push(['enable', value, remember])
+      }}
+      onVerifyPassword={async value => {
+        calls.push(['verify', value])
+      }}
+      onSetTrust={async remember => {
+        calls.push(['trust', remember])
+      }}
+      onLock={async () => {
+        calls.push(['lock'])
+      }}
+      onDisable={async remember => {
+        calls.push(['disable', remember])
+      }}
+      {...overrides}
+    />,
+  )
   return calls
 }
 
@@ -61,7 +78,10 @@ test('a short or mistyped password is refused before anything is sent', async ()
   await user.type(first, 'too short')
   // Submit directly: browsers stop a too-short field before the form's own check runs.
   fireEvent.submit(first.closest('form')!)
-  assert.equal((await inDialog().findByRole('alert')).textContent, 'Use a journal password between 15 and 1024 characters.')
+  assert.equal(
+    (await inDialog().findByRole('alert')).textContent,
+    'Use a journal password between 15 and 1024 characters.',
+  )
 
   assert.deepEqual(calls, [])
   assert.equal(dialog().open, true)
@@ -73,7 +93,10 @@ test('Decrypt checks the journal password, then needs a Google confirmation', as
   let checked: string | undefined
   const calls = openSetting({
     enabled: true,
-    onVerifyPassword: value => { checked = value; return checking.promise },
+    onVerifyPassword: value => {
+      checked = value
+      return checking.promise
+    },
   })
 
   await user.click(screen.getByRole('button', { name: 'Decrypt' }))
@@ -95,7 +118,9 @@ test('a wrong password shows the reason, empties the field and keeps the dialog 
   const user = userEvent.setup()
   const calls = openSetting({
     enabled: true,
-    onVerifyPassword: async () => { throw new Error('Incorrect journal password. Please try again.') },
+    onVerifyPassword: async () => {
+      throw new Error('Incorrect journal password. Please try again.')
+    },
   })
   await user.click(screen.getByRole('button', { name: 'Decrypt' }))
   const field = inDialog().getByLabelText<HTMLInputElement>('Journal password')
@@ -118,7 +143,12 @@ test('trusting this browser checks the password first', async () => {
   await user.type(inDialog().getByLabelText('Journal password'), password)
   await user.click(inDialog().getByRole('button', { name: 'Save trust preference' }))
 
-  await waitFor(() => assert.deepEqual(calls, [['verify', password], ['trust', true]]))
+  await waitFor(() =>
+    assert.deepEqual(calls, [
+      ['verify', password],
+      ['trust', true],
+    ]),
+  )
   await waitFor(() => assert.equal(dialog().open, false))
 })
 
@@ -134,8 +164,11 @@ test('removing trust needs no password, and Lock forgets a trusted browser', asy
   await waitFor(() => assert.equal(dialog().open, false))
 
   await user.click(screen.getByRole('button', { name: 'Decrypt' }))
-  assert.equal(inDialog().getByRole<HTMLInputElement>('checkbox', { name: 'Trust this browser after sign-out' }).checked, true,
-    'reopening shows the saved preference until the parent reports the change')
+  assert.equal(
+    inDialog().getByRole<HTMLInputElement>('checkbox', { name: 'Trust this browser after sign-out' }).checked,
+    true,
+    'reopening shows the saved preference until the parent reports the change',
+  )
   await user.click(inDialog().getByRole('button', { name: 'Lock this tab and forget this browser' }))
   assert.deepEqual(calls, [['trust', false], ['lock']])
   assert.equal(dialog().open, false)
@@ -162,7 +195,15 @@ test('the setting is unavailable while the journal is busy', () => {
 test('unlocking sends the password with the trust choice and ignores an empty form', async () => {
   const user = userEvent.setup()
   const calls: Call[] = []
-  render(<UnlockNotes email="sam@example.test" busy={false} onUnlock={async (value, remember) => { calls.push(['unlock', value, remember]) }} />)
+  render(
+    <UnlockNotes
+      email="sam@example.test"
+      busy={false}
+      onUnlock={async (value, remember) => {
+        calls.push(['unlock', value, remember])
+      }}
+    />,
+  )
   assert.ok(screen.getByRole('heading', { name: 'Unlock your journal' }))
   fireEvent.submit(screen.getByLabelText('Journal password').closest('form')!)
   assert.deepEqual(calls, [])
@@ -171,13 +212,24 @@ test('unlocking sends the password with the trust choice and ignores an empty fo
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
   await user.click(screen.getByRole('checkbox', { name: 'Trust this browser after sign-out' }))
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
-  assert.deepEqual(calls, [['unlock', password, false], ['unlock', password, true]])
+  assert.deepEqual(calls, [
+    ['unlock', password, false],
+    ['unlock', password, true],
+  ])
 })
 
 test('an interrupted decryption continues only after confirmation', async () => {
   const user = userEvent.setup()
   let confirmed = 0
-  render(<TurnOffEncryption email="sam@example.test" busy={false} onConfirm={async () => { confirmed++ }} />)
+  render(
+    <TurnOffEncryption
+      email="sam@example.test"
+      busy={false}
+      onConfirm={async () => {
+        confirmed++
+      }}
+    />,
+  )
   await user.click(screen.getByRole('button', { name: 'Continue turning off encryption' }))
   const confirm = document.querySelector<HTMLDialogElement>('dialog')!
   assert.equal(confirm.open, true)

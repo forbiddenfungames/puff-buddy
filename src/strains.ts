@@ -5,12 +5,20 @@ const detailShards = new Map<string, Promise<Map<string, Strain>>>()
 
 /** Load the bundled Leafly strain list only when the picker needs it. */
 export function loadStrains(): Promise<StrainSummary[]> {
-  return catalog ??= import('./data/strains.json').then(({ default: data }) => {
-    const rows = data.rows as [string, number, number, ...number[]][]
-    return rows.map(([n, type, r, ...effects]) => ({
-      n, t: data.types[type] as StrainType, r, e: effects.map(i => data.effects[i]),
+  return (catalog ??= import('./data/strains.json')
+    .then(({ default: data }) => {
+      const rows = data.rows as [string, number, number, ...number[]][]
+      return rows.map(([n, type, r, ...effects]) => ({
+        n,
+        t: data.types[type] as StrainType,
+        r,
+        e: effects.map(i => data.effects[i]),
+      }))
+    })
+    .catch(error => {
+      catalog = undefined
+      throw error
     }))
-  }).catch(error => { catalog = undefined; throw error })
 }
 
 /** Load only the selected name's shard, including on a restored setup draft. */
@@ -18,9 +26,12 @@ export async function loadStrainDetails(name: string): Promise<Strain | undefine
   const letter = name.normalize('NFKC').toLowerCase().match(/[a-z]/)?.[0] ?? 'other'
   let shard = detailShards.get(letter)
   if (!shard) {
-    shard = import(`./data/strain-details/${letter}.json`).then(({ default: rows }) =>
-      new Map((rows as Strain[]).map(row => [strainKey(row.n), row])),
-    ).catch(error => { detailShards.delete(letter); throw error })
+    shard = import(`./data/strain-details/${letter}.json`)
+      .then(({ default: rows }) => new Map((rows as Strain[]).map(row => [strainKey(row.n), row])))
+      .catch(error => {
+        detailShards.delete(letter)
+        throw error
+      })
     detailShards.set(letter, shard)
   }
   return (await shard).get(strainKey(name))
@@ -65,7 +76,11 @@ type StrainSuggestion = { strain: SessionStrain; leafly?: StrainSummary }
 const catalogSuggestion = (s: StrainSummary): StrainSuggestion => ({ strain: { name: s.n, type: s.t }, leafly: s })
 
 /** Sessions are newest first. Show matching custom names before partial catalog matches. */
-export function getStrainSuggestions(all: StrainSummary[], sessions: readonly Pick<Session, 'strain'>[], query: string): {
+export function getStrainSuggestions(
+  all: StrainSummary[],
+  sessions: readonly Pick<Session, 'strain'>[],
+  query: string,
+): {
   matches: StrainSuggestion[]
   showCustom: boolean
 } {

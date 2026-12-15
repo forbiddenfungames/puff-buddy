@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { collection, doc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type Firestore,
+} from 'firebase/firestore'
 import { recordId } from '../../src/cloud/model'
 import { decryptNote, deriveNoteKey, generateNoteSalt } from '../../src/cloud/noteCrypto'
 import * as vault from '../../src/cloud/noteVault'
@@ -18,15 +27,25 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     const key = await deriveNoteKey(uid, 'a private test journal password', salt)
     await vault.enablePasswordEncryption(dbA, uid, key, salt)
     const repo = new SessionRepository(dbA, uid, key)
-    await repo.start({ id, date: '2026-12-01', strain: { name: 'Test', type: 'hybrid' }, grams: 1,
-      startedAt: 1000, puffs: [{ n: 1, startedAt: 1000, events: [] }] })
+    await repo.start({
+      id,
+      date: '2026-12-01',
+      strain: { name: 'Test', type: 'hybrid' },
+      grams: 1,
+      startedAt: 1000,
+      puffs: [{ n: 1, startedAt: 1000, events: [] }],
+    })
     return { dbA, dbB, key, salt, repo, marker: doc(dbB, 'users/alice/security/notes') }
   }
 
   test('turning off encryption recognizes only the exact disabled policy format', () => {
     const off = { version: 2, status: 'off', keyId: 'a'.repeat(64) }
     assert.equal(vault.parseNotePolicy(off), null)
-    for (const invalid of [{ ...off, version: 1 }, { ...off, salt: generateNoteSalt() }, { ...off, keyId: '' }]) {
+    for (const invalid of [
+      { ...off, version: 1 },
+      { ...off, salt: generateNoteSalt() },
+      { ...off, keyId: '' },
+    ]) {
       assert.throws(() => vault.parseNotePolicy(invalid), /unfamiliar/i)
     }
   })
@@ -50,8 +69,13 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     assert.deepEqual((await getDocFromServer(marker)).data(), { version: 2, status: 'off', keyId: key.keyId })
     await vault.disablePasswordEncryption(dbB, uid, key, unexpectedTrustChange)
     await assert.rejects(vault.disablePasswordEncryption(dbB, uid, wrong))
-    for (const eventId of ['a-note', 'z-note']) assert.deepEqual((await getDocFromServer(eventRef(dbB, eventId))).get('event'), note(eventId))
-    assert.deepEqual((await getDocFromServer(eventRef(dbB, 'removed'))).data(), { sessionId: id, puff: 1, deleted: true })
+    for (const eventId of ['a-note', 'z-note'])
+      assert.deepEqual((await getDocFromServer(eventRef(dbB, eventId))).get('event'), note(eventId))
+    assert.deepEqual((await getDocFromServer(eventRef(dbB, 'removed'))).data(), {
+      sessionId: id,
+      puff: 1,
+      deleted: true,
+    })
     assert.equal((await getDocsFromServer(events)).docs.filter(row => row.get('event.kind') === 'mood').length, 65)
     const plainRepo = new SessionRepository(dbB, uid)
     await plainRepo.addEvent(id, 1, note('after'))
@@ -74,10 +98,13 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     const changed = { ...sealed, at: sealed.at + 1 }
     await updateDoc(damaged, { event: changed })
     let confirmed = false
-    await assert.rejects(vault.disablePasswordEncryption(dbA, uid, key, async () => {
-      assert.equal((await getDocFromServer(marker)).get('status'), 'decrypting')
-      confirmed = true
-    }), /could not be decrypted/i)
+    await assert.rejects(
+      vault.disablePasswordEncryption(dbA, uid, key, async () => {
+        assert.equal((await getDocFromServer(marker)).get('status'), 'decrypting')
+        confirmed = true
+      }),
+      /could not be decrypted/i,
+    )
     assert.ok(confirmed, 'the browser can save the trust choice for an interrupted decryption')
     assert.equal((await getDocFromServer(marker)).get('status'), 'decrypting')
     assert.deepEqual((await getDocFromServer(damaged)).get('event'), changed)
@@ -106,7 +133,9 @@ export function registerDecryptionCases(clients: () => { dbA: Firestore; dbB: Fi
     try {
       await Promise.race([entered.promise, conversion.then(() => assert.fail('Expected a note to be decrypted'))])
       await new SessionRepository(dbB, uid, key).removeEvent(id, 1, 'deleted-during-conversion')
-    } finally { proceed.resolve() }
+    } finally {
+      proceed.resolve()
+    }
     await conversion
     assert.deepEqual((await getDocFromServer(ref)).data(), { sessionId: id, puff: 1, deleted: true })
   })

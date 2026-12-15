@@ -13,8 +13,10 @@ test('highlights every accent-insensitive occurrence with its original spelling'
 })
 
 test('preserves the full displayed grapheme when only part of it matches', () => {
-  assert.equal(highlight('🗣️ 👩🏽‍💻 ☀︎ ready', '🗣 👩 ☀️ ready'),
-    '<mark>🗣️</mark> <mark>👩🏽‍💻</mark> <mark>☀︎</mark> <mark>ready</mark>')
+  assert.equal(
+    highlight('🗣️ 👩🏽‍💻 ☀︎ ready', '🗣 👩 ☀️ ready'),
+    '<mark>🗣️</mark> <mark>👩🏽‍💻</mark> <mark>☀︎</mark> <mark>ready</mark>',
+  )
 })
 
 test('highlights after a standalone mark that search normalization removes', () => {
@@ -26,8 +28,10 @@ test('highlights all original graphemes that compose into a matching letter', ()
 })
 
 test('treats punctuation in query terms literally', () => {
-  assert.equal(highlight('Use ([x].*) twice: ([x].*)', '([x].*)'),
-    'Use <mark>([x].*)</mark> twice: <mark>([x].*)</mark>')
+  assert.equal(
+    highlight('Use ([x].*) twice: ([x].*)', '([x].*)'),
+    'Use <mark>([x].*)</mark> twice: <mark>([x].*)</mark>',
+  )
 })
 
 test('merges overlapping matches without discarding either span', () => {
@@ -46,8 +50,10 @@ test('matches both grams formats as whole quantities', () => {
 })
 
 test('counts never highlight digits inside other counts', () => {
-  assert.equal(highlight('Puff 12 · Puff 2 · 12 puffs · 2 Puffs · ×12 · ×2', 'puff 2 2 puffs ×2'),
-    'Puff 12 · <mark>Puff 2</mark> · 12 puffs · <mark>2 Puffs</mark> · ×12 · <mark>×2</mark>')
+  assert.equal(
+    highlight('Puff 12 · Puff 2 · 12 puffs · 2 Puffs · ×12 · ×2', 'puff 2 2 puffs ×2'),
+    'Puff 12 · <mark>Puff 2</mark> · 12 puffs · <mark>2 Puffs</mark> · ×12 · <mark>×2</mark>',
+  )
 })
 
 test('returns the original text without marks or wrapper when no term matches', () => {

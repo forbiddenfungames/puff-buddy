@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteUser, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithPopup, signInWithPopup, signOut, type User } from 'firebase/auth'
+import {
+  deleteUser,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth'
 import { applyTabPersistence, auth, syncError } from './firebase'
 import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
@@ -23,36 +31,54 @@ export function useAuth() {
     let cancelled = false
     let stop: (() => void) | undefined
     const fail = (e: unknown) => {
-      if (!cancelled) { setError(syncError(e)); setLoading(false) }
-    }
-    void applyTabPersistence(auth).then(() => {
-      if (cancelled) return
-      stop = onAuthStateChanged(auth, next => {
-        if (changing.current) return
-        if (previous.current && previous.current !== next?.uid) {
-          // A revoked session can end outside the sign-out button. Drop the
-          // old SDK instance before another login.
-          try { clearSetupDraft(previous.current) } catch { /* Storage is unavailable. */ }
-          setLoading(true)
-          window.location.reload()
-          return
-        }
-        previous.current = next?.uid
-        setUser(next)
+      if (!cancelled) {
+        setError(syncError(e))
         setLoading(false)
-      }, fail)
-    }).catch(fail)
-    return () => { cancelled = true; stop?.() }
+      }
+    }
+    void applyTabPersistence(auth)
+      .then(() => {
+        if (cancelled) return
+        stop = onAuthStateChanged(
+          auth,
+          next => {
+            if (changing.current) return
+            if (previous.current && previous.current !== next?.uid) {
+              // A revoked session can end outside the sign-out button. Drop the
+              // old SDK instance before another login.
+              try {
+                clearSetupDraft(previous.current)
+              } catch {
+                /* Storage is unavailable. */
+              }
+              setLoading(true)
+              window.location.reload()
+              return
+            }
+            previous.current = next?.uid
+            setUser(next)
+            setLoading(false)
+          },
+          fail,
+        )
+      })
+      .catch(fail)
+    return () => {
+      cancelled = true
+      stop?.()
+    }
   }, [])
 
   const login = async () => {
     if (changing.current) return
     changing.current = true
-    setBusy(true); setError('')
+    setBusy(true)
+    setError('')
     try {
       await signInWithPopup(auth, google())
-    } catch (e) { setError(syncError(e)) }
-    finally {
+    } catch (e) {
+      setError(syncError(e))
+    } finally {
       previous.current = auth.currentUser?.uid
       changing.current = false
       setUser(auth.currentUser)
@@ -63,7 +89,8 @@ export function useAuth() {
   const leave = async (forget: boolean, erase?: () => Promise<boolean>) => {
     if (!user || busy || changing.current || auth.currentUser?.uid !== user.uid) return
     changing.current = true
-    setBusy(true); setError('')
+    setBusy(true)
+    setError('')
     try {
       if (erase) {
         await eraseWithReauthentication({
@@ -75,19 +102,24 @@ export function useAuth() {
       } else await signOut(auth)
       const cleanup = await Promise.allSettled([
         ...(forget ? [forgetNoteKey(user.uid)] : []),
-        import('./database').then(({ closeDatabase }) => closeDatabase(forget)).finally(() => {
-          if (forget) localStorage.removeItem(notePolicyCacheKey(user.uid))
-        }),
+        import('./database')
+          .then(({ closeDatabase }) => closeDatabase(forget))
+          .finally(() => {
+            if (forget) localStorage.removeItem(notePolicyCacheKey(user.uid))
+          }),
         Promise.resolve().then(() => {
           clearSetupDraft(user.uid)
           if (forget) clearAccountDeviceCopies(user.uid)
         }),
       ])
       if (cleanup.some(result => result.status === 'rejected')) {
-        setError('Signed out, but some browser data could not be cleared. Close other tabs and clear this site’s data after backing up any guest history.')
+        setError(
+          'Signed out, but some browser data could not be cleared. Close other tabs and clear this site’s data after backing up any guest history.',
+        )
       }
-    } catch (e) { setError(syncError(e)) }
-    finally {
+    } catch (e) {
+      setError(syncError(e))
+    } finally {
       previous.current = auth.currentUser?.uid
       changing.current = false
       setUser(auth.currentUser)
@@ -95,7 +127,11 @@ export function useAuth() {
     }
   }
   return {
-    user, loading, busy, error, login,
+    user,
+    loading,
+    busy,
+    error,
+    login,
     confirmAccount: async () => {
       if (!user || auth.currentUser?.uid !== user.uid) throw new Error('Sign in again to confirm your account.')
       await reauthenticateWithPopup(user, google())

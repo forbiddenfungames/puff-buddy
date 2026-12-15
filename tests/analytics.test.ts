@@ -8,8 +8,12 @@ function testBrowser() {
   const cookies = new Map<string, string>()
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => { values.set(key, value) },
-    removeItem: (key: string) => { values.delete(key) },
+    setItem: (key: string, value: string) => {
+      values.set(key, value)
+    },
+    removeItem: (key: string) => {
+      values.delete(key)
+    },
   }
   const browser = Object.assign(new EventTarget(), {
     location: new URL('https://example.test/secret?note=private#/history/secret'),
@@ -17,7 +21,9 @@ function testBrowser() {
     document: {
       referrer: 'https://private.example/referrer',
       title: 'Private journal entry',
-      get cookie() { return [...cookies].map(([key, value]) => `${key}=${value}`).join('; ') },
+      get cookie() {
+        return [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
+      },
       set cookie(value: string) {
         const name = value.split('=')[0]
         if (/max-age=0/i.test(value)) cookies.delete(name)
@@ -37,7 +43,9 @@ function testBrowser() {
     const key = [...values.keys()][0]
     if (choice === null) values.delete(key)
     else values.set(key, choice)
-    browser.dispatchEvent(Object.assign(new Event('storage'), { key: choice === null ? null : key, storageArea: storage }))
+    browser.dispatchEvent(
+      Object.assign(new Event('storage'), { key: choice === null ? null : key, storageArea: storage }),
+    )
   }
   return { create, browser, scripts, storage, commands, events, cookies, finishLoading, updateOtherTab }
 }
@@ -66,8 +74,14 @@ test('loads only upon opt-in, sends allowlisted events and deduplicates consecut
   page.finishLoading()
 
   const events = page.events()
-  assert.deepEqual(events.map(([, event]) => event), ['page_view', 'history_searched', 'page_view', 'page_view'])
-  assert.deepEqual(events.map(([, , params]) => params.page_title), ['history', 'history', 'detail', 'history'])
+  assert.deepEqual(
+    events.map(([, event]) => event),
+    ['page_view', 'history_searched', 'page_view', 'page_view'],
+  )
+  assert.deepEqual(
+    events.map(([, , params]) => params.page_title),
+    ['history', 'history', 'detail', 'history'],
+  )
   assert.equal(events[0][2].page_location, 'https://example.test/history')
   assert.doesNotMatch(JSON.stringify(page.commands()), /secret|private|entry text|raw-session-id/i)
   const config = page.commands().find(([type]) => type === 'config')?.[2]
@@ -102,7 +116,10 @@ test('drops queued events on revocation, honours storage changes and expires onl
   analytics.setUsageConsent('declined')
   assert.deepEqual(choices, ['allowed', 'declined', 'allowed', 'undecided'])
   assert.deepEqual([...page.cookies.keys()], ['unrelated'])
-  assert.deepEqual(page.events().map(([, event]) => event), ['page_view', 'journal_started'])
+  assert.deepEqual(
+    page.events().map(([, event]) => event),
+    ['page_view', 'journal_started'],
+  )
 })
 
 test('invalid configuration and blocked storage or script leave journal actions usable', () => {
@@ -116,8 +133,12 @@ test('invalid configuration and blocked storage or script leave journal actions 
   assert.equal(missing.scripts.length, 0)
 
   const blocked = testBrowser()
-  blocked.storage.getItem = () => { throw new Error('Storage access denied') }
-  blocked.storage.setItem = () => { throw new Error('Storage access denied') }
+  blocked.storage.getItem = () => {
+    throw new Error('Storage access denied')
+  }
+  blocked.storage.setItem = () => {
+    throw new Error('Storage access denied')
+  }
   const analytics = blocked.create()
   analytics.setUsageConsent('allowed')
   analytics.trackScreen('live')

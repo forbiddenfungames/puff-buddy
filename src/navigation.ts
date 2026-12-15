@@ -11,7 +11,7 @@ export type View =
 type Browser = Pick<Window, 'location' | 'history'> & { filters: Map<string, string> }
 type Entry = { path: string; parents: string[]; justFinished?: boolean; filterKey?: string }
 
-const withoutLegacyFilter = (path: string) => path.startsWith('#/history?strain=') ? '#/history' : path
+const withoutLegacyFilter = (path: string) => (path.startsWith('#/history?strain=') ? '#/history' : path)
 
 // Hash routes also work on static hosts such as GitHub Pages, including reloads.
 export function viewPath(view: View): string {
@@ -40,7 +40,8 @@ export function parseView(hash: string): View {
       }
     }
     if (parts[0] === 'session' && parts[1]) {
-      if (parts.length === 3 && parts[2] === 'finish') return { name: 'session', dialog: { name: 'finish', id: parts[1] } }
+      if (parts.length === 3 && parts[2] === 'finish')
+        return { name: 'session', dialog: { name: 'finish', id: parts[1] } }
       const puff = Number(parts[3])
       if (parts.length === 4 && parts[2] === 'discard' && Number.isSafeInteger(puff) && puff > 0) {
         return { name: 'session', dialog: { name: 'discard', id: parts[1], puff } }
@@ -54,7 +55,11 @@ export function parseView(hash: string): View {
 
 function currentEntry(browser: Browser): Entry | undefined {
   const entry = (browser.history.state as { puffTracker?: Entry } | null)?.puffTracker
-  return entry?.path === browser.location.hash && Array.isArray(entry.parents) && entry.parents.every(path => typeof path === 'string') ? entry : undefined
+  return entry?.path === browser.location.hash &&
+    Array.isArray(entry.parents) &&
+    entry.parents.every(path => typeof path === 'string')
+    ? entry
+    : undefined
 }
 
 export function readView(browser: Browser): View {
@@ -64,9 +69,7 @@ export function readView(browser: Browser): View {
     const strain = browser.filters.get(entry.filterKey)
     if (strain) return { ...view, strain }
   }
-  return view.name === 'detail' && entry?.justFinished
-    ? { ...view, justFinished: true }
-    : view
+  return view.name === 'detail' && entry?.justFinished ? { ...view, justFinished: true } : view
 }
 
 export function navigate(browser: Browser, view: View, replace = false): View {
@@ -83,7 +86,8 @@ export function navigate(browser: Browser, view: View, replace = false): View {
     justFinished: view.name === 'detail' && view.justFinished === true,
   }
   if (strain) {
-    entry.filterKey = (strain === previous && current?.filterKey) || crypto.getRandomValues(new Uint32Array(4)).join('-')
+    entry.filterKey =
+      (strain === previous && current?.filterKey) || crypto.getRandomValues(new Uint32Array(4)).join('-')
     browser.filters.set(entry.filterKey, strain)
   }
   browser.history[replacing ? 'replaceState' : 'pushState']({ ...browser.history.state, puffTracker: entry }, '', path)
