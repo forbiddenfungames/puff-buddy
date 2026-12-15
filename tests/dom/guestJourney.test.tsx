@@ -103,12 +103,12 @@ test('Keep going and the browser Back button both close the finish dialog withou
   await user.click(screen.getByRole('button', { name: 'Finish session' }))
   await user.click(within(screen.getByRole('dialog', { name: 'End this session?' })).getByRole('button', { name: 'Keep going' }))
   await waitFor(() => assert.equal(location.hash, '#/session'))
-  assert.equal(screen.queryByRole('dialog', { name: 'End this session?' }), null)
+  assert.ok(!screen.queryByRole('dialog', { name: 'End this session?' }))
 
   await user.click(screen.getByRole('button', { name: 'Finish session' }))
   assert.ok(screen.getByRole('dialog', { name: 'End this session?' }))
   act(() => history.back())
-  await waitFor(() => assert.equal(screen.queryByRole('dialog', { name: 'End this session?' }), null))
+  await waitFor(() => assert.ok(!screen.queryByRole('dialog', { name: 'End this session?' })))
   assert.equal(location.hash, '#/session')
   assert.ok(savedJournal().active, 'the session is still running')
   assert.deepEqual(savedJournal().sessions, [])
@@ -221,7 +221,7 @@ test('Clear device history removes the guest journal after confirmation', async 
   await user.click(screen.getByRole('button', { name: 'Account' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   assert.ok(screen.getByRole('button', { name: 'Clear device history' }))
-  assert.equal(screen.queryByText(cleared), null, 'the confirmation does not linger after leaving Settings')
+  assert.ok(!screen.queryByText(cleared), 'the confirmation does not linger after leaving Settings')
 })
 
 test('Clear device history reports a failure when another tab changed the journal', async () => {
@@ -232,7 +232,7 @@ test('Clear device history reports a failure when another tab changed the journa
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear device history' }))
 
   assert.match(screen.getByRole('alert').textContent, /Device history changed in another tab/)
-  assert.equal(screen.queryByText(/were cleared/), null)
+  assert.ok(!screen.queryByText(/were cleared/))
   assert.notEqual(localStorage.getItem(KEY), null)
 })
 
@@ -240,7 +240,7 @@ test('a journal changed in another tab raises a storage warning with a backup of
   const user = userEvent.setup()
   openGuestJournal()
   await startSession(user, 'Garden Mix', '1')
-  assert.equal(screen.queryByText('Storage needs attention'), null)
+  assert.ok(!screen.queryByText('Storage needs attention'))
 
   const other = JSON.stringify({ version: 1, active: null, sessions: [northernLights] })
   localStorage.setItem(KEY, other)

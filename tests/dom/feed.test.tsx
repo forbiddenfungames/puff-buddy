@@ -36,6 +36,6 @@ for (const { entry, events, title, copy, action } of cases) {
     await user.click(screen.getByRole('button', { name: /^Remove / }))
     await user.click(within(dialog).getByRole('button', { name: action }))
     assert.deepEqual(removed, events.map(event => event.id))
-    assert.equal(screen.queryByRole('dialog'), null)
+    assert.ok(!screen.queryByRole('dialog'))
   })
 }

@@ -43,7 +43,7 @@ test('a short session ends now without asking about the time', async () => {
   const { calls } = openDialog(session(30, 5))
   assert.ok(screen.getByRole('dialog', { name: 'End this session?' }))
   assert.ok(screen.getByText(/saved in History\. You can resume the session later\./))
-  assert.equal(screen.queryByRole('radio'), null)
+  assert.ok(!screen.queryByRole('radio'))
   await user.click(endSession())
   assert.deepEqual(calls, [undefined])
 })
@@ -53,7 +53,7 @@ test('after two hours the dialog offers an earlier end, starting from the last a
   const { calls, lastActivity } = openDialog(session(180, 150))
   assert.ok(screen.getByText(/It’s been 3h 00m since your first puff/))
   assert.equal(screen.getByRole<HTMLInputElement>('radio', { name: 'Just now' }).checked, true)
-  assert.equal(screen.queryByLabelText('End date'), null)
+  assert.ok(!screen.queryByLabelText('End date'))
 
   await user.click(screen.getByRole('radio', { name: 'Earlier — adjust end time' }))
   const [date, time] = localDateTime(lastActivity).split('T')
@@ -76,7 +76,7 @@ test('an adjusted end must be a real time between the last activity and now', as
   assert.equal(screen.getByLabelText('End time (24-hour)').getAttribute('aria-invalid'), 'true')
 
   enterEnd(lastActivity - minutes(10))
-  assert.equal(screen.queryByRole('alert'), null, 'editing clears the previous error')
+  assert.ok(!screen.queryByRole('alert'), 'editing clears the previous error')
   await user.click(endSession())
   assert.equal(screen.getByRole('alert').textContent, 'The end time must be at or after your last puff, mood or note.')
 
@@ -89,7 +89,7 @@ test('an adjusted end must be a real time between the last activity and now', as
   enterEnd(chosen)
   await user.click(endSession())
   assert.deepEqual(calls, [Math.floor(chosen / 60_000) * 60_000])
-  assert.equal(screen.queryByRole('alert'), null)
+  assert.ok(!screen.queryByRole('alert'))
 })
 
 test('switching back to Just now ignores the adjusted time', async () => {

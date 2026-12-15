@@ -287,5 +287,6 @@ The app uses Vite, React and TypeScript. Styles live in `src/styles.css`.
 Mood vocabulary lives in `src/moods.ts` if you want to change the emojis.
 
 Tests live in `tests/`. Those in `tests/dom/` drive the interface in a simulated
-browser, and `tests/emulator/` needs the Firestore emulator. Build tools live
-in `tools/` and the offline service worker in `src/sw/`.
+browser, with `tests/dom/fakeCloud.ts` standing in for Firebase, and
+`tests/emulator/` needs the Firestore emulator. Build tools live in `tools/`
+and the offline service worker in `src/sw/`.

@@ -20,8 +20,8 @@
     "test:optimistic": "tsx --tsconfig tests/tsconfig.json --test tests/optimistic.test.ts",
     "test:sync": "firebase emulators:exec --only firestore --project demo-puff-buddy \"tsx --tsconfig tests/tsconfig.json --test --test-timeout=30000 tests/emulator/sync.test.ts\"",
     "strains": "python3 tools/build-strains.py",
-    "test:dom": "tsx --tsconfig tests/tsconfig.json --test \"tests/dom/*.test.tsx\"",
-    "test": "tsx --tsconfig tests/tsconfig.json --test \"tests/*.test.{ts,tsx}\" \"tests/dom/*.test.tsx\""
+    "test:dom": "tsx --tsconfig tests/tsconfig.json --experimental-test-module-mocks --test \"tests/dom/*.test.tsx\"",
+    "test": "tsx --tsconfig tests/tsconfig.json --experimental-test-module-mocks --test \"tests/*.test.{ts,tsx}\" \"tests/dom/*.test.tsx\""
   },
   "dependencies": {
     "@fontsource-variable/azeret-mono": "^5.3.1",

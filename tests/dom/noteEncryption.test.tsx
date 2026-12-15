@@ -57,7 +57,7 @@ test('a short or mistyped password is refused before anything is sent', async ()
   assert.equal((await inDialog().findByRole('alert')).textContent, 'Enter the same journal password in both fields.')
 
   await user.clear(first)
-  assert.equal(inDialog().queryByRole('alert'), null, 'typing clears the previous error')
+  assert.ok(!inDialog().queryByRole('alert'), 'typing clears the previous error')
   await user.type(first, 'too short')
   // Submit directly: browsers stop a too-short field before the form's own check runs.
   fireEvent.submit(first.closest('form')!)
@@ -104,8 +104,8 @@ test('a wrong password shows the reason, empties the field and keeps the dialog 
 
   assert.equal((await inDialog().findByRole('alert')).textContent, 'Incorrect journal password. Please try again.')
   assert.equal(field.value, '')
-  assert.equal(document.activeElement, field)
-  assert.equal(inDialog().queryByRole('button', { name: 'Confirm with Google' }), null)
+  assert.ok(document.activeElement === field)
+  assert.ok(!inDialog().queryByRole('button', { name: 'Confirm with Google' }))
   assert.deepEqual(calls, [])
 })
 
@@ -113,7 +113,7 @@ test('trusting this browser checks the password first', async () => {
   const user = userEvent.setup()
   const calls = openSetting({ enabled: true, remembered: false })
   await user.click(screen.getByRole('button', { name: 'Decrypt' }))
-  assert.equal(inDialog().queryByRole('button', { name: 'Save trust preference' }), null)
+  assert.ok(!inDialog().queryByRole('button', { name: 'Save trust preference' }))
   await user.click(inDialog().getByRole('checkbox', { name: 'Trust this browser after sign-out' }))
   await user.type(inDialog().getByLabelText('Journal password'), password)
   await user.click(inDialog().getByRole('button', { name: 'Save trust preference' }))

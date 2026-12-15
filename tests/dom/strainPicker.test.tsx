@@ -18,6 +18,7 @@ function openSetup(sessions: Pick<Session, 'strain'>[] = []) {
 
 const strainInput = () => screen.getByRole('combobox', { name: 'Strain' })
 const selectedOption = () => screen.getAllByRole('option').filter(option => option.getAttribute('aria-selected') === 'true')
+const onlySelected = (option: HTMLElement) => selectedOption().length === 1 && selectedOption()[0] === option
 
 test('arrow keys move through catalog matches and Enter chooses the highlighted strain', async () => {
   const user = userEvent.setup()
@@ -25,16 +26,16 @@ test('arrow keys move through catalog matches and Enter chooses the highlighted 
   await user.type(strainInput(), 'blue dream')
   const exact = await screen.findByRole('option', { name: /^Blue Dream\s*hybrid/ })
   assert.equal(strainInput().getAttribute('aria-expanded'), 'true')
-  assert.deepEqual(selectedOption(), [exact], 'the exact match is first and highlighted')
+  assert.ok(onlySelected(exact), 'the exact match is first and highlighted')
 
   await user.keyboard('{ArrowDown}')
   assert.equal(selectedOption().length, 1)
-  assert.notEqual(selectedOption()[0], exact)
+  assert.ok(selectedOption()[0] !== exact)
   await user.keyboard('{ArrowUp}')
-  assert.deepEqual(selectedOption(), [exact])
+  assert.ok(onlySelected(exact))
   await user.keyboard('{Enter}')
 
-  assert.equal(screen.queryByRole('listbox'), null)
+  assert.ok(!screen.queryByRole('listbox'))
   assert.ok(screen.getByText('Blue Dream'))
   assert.ok(await screen.findByText(/★ on Leafly/))
   assert.equal(started.length, 0, 'choosing a strain does not submit the form')
@@ -54,7 +55,7 @@ test('a name outside the catalog can be used as a custom strain from the keyboar
   const custom = await screen.findByRole('option', { name: /Use “Homegrown #7” as a custom strain/ })
   // The custom entry is always last, so one step up from the first row reaches it.
   await user.keyboard('{ArrowUp}')
-  assert.deepEqual(selectedOption(), [custom])
+  assert.ok(onlySelected(custom))
   await user.keyboard('{Enter}')
 
   assert.ok(screen.getByText('manually added'))
@@ -68,7 +69,7 @@ test('custom strains from earlier sessions are offered before catalog matches', 
   openSetup([{ strain: { name: 'Garden Mix', type: 'unknown', custom: true } }])
   await user.type(strainInput(), 'gard')
   const saved = await screen.findByRole('option', { name: /^Garden Mix\s*saved custom/ })
-  assert.equal(screen.getAllByRole('option')[0], saved)
+  assert.ok(screen.getAllByRole('option')[0] === saved)
 })
 
 test('Escape closes the suggestions and typing opens them again', async () => {
@@ -77,7 +78,7 @@ test('Escape closes the suggestions and typing opens them again', async () => {
   await user.type(strainInput(), 'haze')
   await screen.findByRole('listbox')
   await user.keyboard('{Escape}')
-  assert.equal(screen.queryByRole('listbox'), null)
+  assert.ok(!screen.queryByRole('listbox'))
   assert.equal(strainInput().getAttribute('aria-expanded'), 'false')
   await user.keyboard('x')
   assert.ok(screen.getByRole('listbox'))
@@ -87,18 +88,18 @@ test('the search field points screen readers at the highlighted option', async (
   const user = userEvent.setup()
   openSetup()
   const announced = () => document.getElementById(strainInput().getAttribute('aria-activedescendant') ?? '')
-  assert.equal(announced(), null)
+  assert.ok(!announced())
 
   await user.type(strainInput(), 'blue dre')
   await screen.findByRole('option', { name: /Use “blue dre” as a custom strain/ })
   await screen.findAllByText(/Showing \d+ of/)
   const options = screen.getAllByRole('option')
   assert.equal(new Set(options.map(option => option.id)).size, options.length, 'every option has its own id')
-  assert.equal(announced(), options[0])
+  assert.ok(announced() === options[0])
   await user.keyboard('{ArrowDown}')
-  assert.equal(announced(), options[1])
+  assert.ok(announced() === options[1])
   await user.keyboard('{ArrowUp}{ArrowUp}')
-  assert.equal(announced(), options[options.length - 1], 'the custom entry is announced too')
+  assert.ok(announced() === options[options.length - 1], 'the custom entry is announced too')
 
   await user.keyboard('{Escape}')
   assert.equal(strainInput().hasAttribute('aria-activedescendant'), false)
@@ -133,7 +134,7 @@ test('leaving the search field closes the list at once, and coming straight back
   await user.type(strainInput(), 'haze')
   await screen.findByRole('listbox')
   fireEvent.blur(strainInput())
-  assert.equal(screen.queryByRole('listbox'), null)
+  assert.ok(!screen.queryByRole('listbox'))
 
   fireEvent.focus(strainInput())
   await new Promise(resolve => setTimeout(resolve, 200))
