@@ -1515,6 +1515,72 @@ test('a fresh server subscription scrubs old soft deletes and interrupted purges
   )
 })
 
+test('damaged records never block the journal, and are neither changed nor deleted', async t => {
+  await a.start(session())
+  await a.addEvent('session-a', 1, note('keep'))
+  await a.finish('session-a', 1, Date.now())
+  const good = (await a.read()).sessions[0]
+  const damagedSession = { ...good, id: 'broken', strain: null, endedAt: 5, lastPuff: 1, deleted: false, puffs: null }
+  const damagedEvent = { sessionId: 'session-a', puff: 1, deleted: false, event: { id: 'bad', kind: 'note' } }
+  const orphan = { sessionId: 'broken', puff: 1, deleted: false, event: note('inside') }
+  const places = {
+    'sessions/broken': damagedSession,
+    ['events/' + recordId('session-a', 1, 'bad')]: damagedEvent,
+    ['events/' + recordId('broken', 1, 'inside')]: orphan,
+  }
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    const batch = writeBatch(db)
+    for (const [path, data] of Object.entries(places)) batch.set(doc(db, 'users/alice/' + path), data)
+    batch.set(doc(db, 'users/alice/sessions', recordId('broken')), damagedSession)
+    await batch.commit()
+  })
+
+  for (const scope of ['all', 'active', { sessionId: 'session-a' }, { sessionId: 'broken' }] as const) {
+    const snapshot = await new Promise<CloudSnapshot>((resolve, reject) => {
+      const stop = a.subscribe(
+        next => {
+          if (!next.cached && !next.incomplete) resolve(next)
+        },
+        reject,
+        scope,
+      )
+      t.after(stop)
+    })
+    const shown = snapshot.store.sessions.map(s => s.id)
+    if (scope === 'all' || (typeof scope === 'object' && scope.sessionId === 'session-a')) {
+      assert.deepEqual(shown, ['session-a'])
+      assert.equal(snapshot.damage?.entries, 1)
+    }
+    if (typeof scope === 'object' && scope.sessionId === 'broken') assert.equal(snapshot.damage?.sessions.length, 1)
+  }
+  const page = await new Promise<HistoryPage>((resolve, reject) => {
+    const history = a.subscribeHistory(next => {
+      if (!next.loading && !next.cached) resolve(next)
+    }, reject)
+    t.after(history.stop)
+  })
+  assert.deepEqual(
+    page.sessions.map(s => s.id),
+    ['session-a'],
+  )
+  assert.equal(page.damaged?.length, 2)
+
+  await assert.rejects(a.resume('broken'), /damaged data/)
+  await assert.rejects(a.removePuffs('broken', [1]), /damaged data/)
+  const backup = await a.importData({ active: null, sessions: [{ ...good, id: 'broken' }] }, false)
+  assert.deepEqual([backup.added, backup.skipped], [0, 1])
+  // The rest of the journal keeps working.
+  await a.start({ ...session(), id: 'session-c' })
+  assert.equal((await a.read()).active?.id, 'session-c')
+
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore() as unknown as Firestore
+    for (const [path, data] of Object.entries(places))
+      assert.deepEqual((await getDoc(doc(db, 'users/alice/' + path))).data(), data, path)
+  })
+})
+
 test('the old production rules reproduce the phone failure; updating rules and retrying recovers both sessions', async () => {
   const currentRules = await readFile('firestore.rules', 'utf8')
   // Reproduce the historical rejection of puffNumbers using the current rule set.

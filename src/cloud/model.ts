@@ -5,7 +5,7 @@ export interface SessionRecord extends Omit<Session, 'puffs' | 'endedAt'> {
   lastPuff: number
   /** Retained puff identities after editing; lastPuff remains the allocation counter. */
   puffNumbers?: number[]
-  deleted: boolean
+  deleted: false
 }
 export interface SessionTombstone {
   id: string
@@ -29,6 +29,10 @@ export type EventRecord<Event = PuffEvent> = {
 export interface ActiveRecord {
   sessionId: string | null
 }
+
+/** The newest retained puff, or 0 when an edit removed them all. */
+export const currentPuff = (s: SessionRecord) =>
+  s.puffNumbers ? (s.puffNumbers[s.puffNumbers.length - 1] ?? 0) : s.lastPuff
 
 export const emptyStore = (): Store => ({ version: 1, active: null, sessions: [] })
 

@@ -31,7 +31,7 @@ export function SyncBar({
                 : cloud.cached
                   ? 'Offline · showing cached data'
                   : null
-  if (!status && !auth.error && !cloud?.notice) return null
+  if (!status && !auth.error && !cloud?.notice && !cloud?.damaged) return null
   return (
     <section className="sync-panel" aria-label="Sync status">
       {status && (
@@ -69,6 +69,11 @@ export function SyncBar({
       {cloud?.notice && (
         <p className="sync-copy" role="status">
           {cloud.notice}
+        </p>
+      )}
+      {cloud?.damaged && (
+        <p className="sync-copy" role="status">
+          {cloud.damaged}
         </p>
       )}
       {(auth.error || cloud?.error) && (

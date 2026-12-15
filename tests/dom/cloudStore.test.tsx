@@ -141,6 +141,16 @@ test('leaving the journal stops every subscription', async () => {
   assert.equal(server.pages.size, 0)
 })
 
+test('damaged records are announced once, however many queries report them', async () => {
+  const cloud = await openJournal({}, view.history)
+  assert.equal(cloud.now.damaged, '')
+  const page = { sessions: [], hasMore: false, cached: false, loading: false, damaged: ['a', 'b'] }
+  act(() => [...server.pages][0].next(page))
+  server.send({}, { damage: { sessions: ['a'], entries: 1 } })
+  assert.match(cloud.now.damaged, /^2 sessions and 1 entry in your account have damaged data/)
+  assert.equal(cloud.now.ready, true, 'the rest of the journal stays usable')
+})
+
 // --- Changes to the running session ------------------------------------
 
 test('a note shows at once and stays pending until the server has it', async () => {

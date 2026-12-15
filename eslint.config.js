@@ -62,10 +62,10 @@ export default defineConfig(
     },
   },
   {
-    // Firestore documents reach these modules as `any`. Give the repository
-    // typed converters, then delete this block.
+    // The note migration rewrites raw Firestore documents, which are typed as
+    // `any`. Other modules read documents through src/cloud/records.ts.
     name: 'puff-buddy/untyped-firestore-documents',
-    files: ['src/cloud/noteVault.ts', 'src/cloud/repository.ts'],
+    files: ['src/cloud/noteVault.ts'],
     rules: untypedValues,
   },
   {

@@ -9,6 +9,7 @@ import { migrateDevice } from './migration'
 import type { DeviceCopy } from './deviceRecovery'
 import { SessionRepository, type CloudSnapshot, type JournalScope } from './repository'
 import { OptimisticQueue } from './optimisticQueue'
+import { damageMessage } from './records'
 import { OfflineSessionJournal } from './offlineSessionJournal'
 import { optimisticActions } from './optimisticActions'
 import type { JournalActions } from '../sessionRules'
@@ -248,6 +249,10 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
       }
     : historyPage
   const offlinePending = pendingIds.size > 0
+  const damaged = damageMessage({
+    sessions: [...new Set([...(snapshot.damage?.sessions ?? []), ...(historyPage.damaged ?? [])])],
+    entries: snapshot.damage?.entries ?? 0,
+  })
   return {
     store,
     actions,
@@ -256,6 +261,7 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
     error: loadError || offlineError || error,
     loadFailed: !!loadError,
     notice,
+    damaged,
     historyLoaded: loaded === 'all',
     historyRequested: scope === 'all',
     requestJournal,
