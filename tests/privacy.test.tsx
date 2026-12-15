@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as device from '../src/useStore'
+import { uid } from '../src/uid'
 import * as drafts from '../src/setupDraft'
 import { SyncBar } from '../src/components/SyncBar'
 import { AccountMenu } from '../src/components/AccountMenu'
@@ -159,7 +160,7 @@ test('a guest read error permits login for recovery before any new edits', () =>
 })
 
 test('new identifiers in URLs and deletion markers use 128 random bits without a timestamp', () => {
-  const ids = Array.from({ length: 100 }, device.uid)
+  const ids = Array.from({ length: 100 }, uid)
   assert.equal(new Set(ids).size, ids.length)
   for (const id of ids) assert.match(id, /^[0-9a-f]{32}$/)
 })

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { closeSession, parseStoredData, type ImportedData } from './dataio'
-import { endTimeError, latestActivityAt } from './sessionTiming'
-import { discardSessionPuff, lastPuffNumber } from './sessionPuffs'
-import type { Puff, PuffEvent, Session, SessionStrain, Store } from './types'
+import { discardSessionPuff } from './sessionPuffs'
+import {
+  activateSession, checkedEnd, currentPuffNumber, fileSession, finished, newMood, newNote, newSession, nextPuff, reopened,
+  updateSession, withDiscardedPuff, withEvent, withNextPuff, withoutEvent, withoutPuffs, withoutSession, type JournalActions,
+} from './sessionRules'
+import type { PuffEvent, Session, Store } from './types'
 import { DEVICE_KEY as KEY, prepareGuestStorage } from './cloud/deviceRecovery'
 import { clearSetupDraft } from './setupDraft'
 
@@ -57,16 +60,6 @@ export function clearGuest(expected?: string | null) {
   localStorage.removeItem(KEY)
 }
 
-export function uid(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
-export interface StartInput {
-  date: string
-  strain: SessionStrain
-  grams: number
-}
-
 export function useStore() {
   const [saved, setSaved] = useState(readGuest)
   const [store, setStore] = useState<Store>(saved.store)
@@ -117,114 +110,56 @@ export function useStore() {
   }
 
   const actions = useMemo(() => {
-    const setActive = (fn: (a: Session) => Session) =>
-      setStore(s => (s.active ? { ...s, active: fn(s.active) } : s))
-
-    const withLastPuff = (a: Session, fn: (p: Puff) => Puff): Session => {
-      const puffs = a.puffs.slice()
-      puffs[puffs.length - 1] = fn(puffs[puffs.length - 1])
-      return { ...a, puffs }
-    }
-
-    const pushEvent = (ev: PuffEvent) =>
-      setActive(a => withLastPuff(a, p => ({ ...p, events: [...p.events, ev] })))
+    const changeActive = (change: (active: Session) => Session) =>
+      setStore(s => s.active ? { ...s, active: change(s.active) } : s)
+    const addEvent = (event: PuffEvent) => changeActive(a => withEvent(a, currentPuffNumber(a), event))
 
     return {
-      startSession(input: StartInput) {
+      startSession(input) {
         if (ref.current.active) return false
-        const now = Date.now()
-        const session: Session = {
-          id: uid(),
-          date: input.date,
-          strain: input.strain,
-          grams: input.grams,
-          startedAt: now,
-          puffs: [{ n: 1, startedAt: now, events: [] }],
-        }
-        setStore(s => ({ ...s, active: session }))
+        const session = newSession(input)
+        setStore(s => activateSession(s, session))
         return true
       },
-
-      addMood(emoji: string, label: string, groupId?: string) {
-        pushEvent({ id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) })
-      },
-
-      addNote(text: string, groupId?: string) {
-        pushEvent({ id: uid(), at: Date.now(), kind: 'note', text, ...(groupId ? { groupId } : {}) })
-      },
-
-      removeEvent(id: string) {
-        setActive(a => withLastPuff(a, p => ({ ...p, events: p.events.filter(e => e.id !== id) })))
-      },
-
-      /** Closes the current puff and opens the next one. */
-      anotherPuff() {
-        const now = Date.now()
-        setActive(a => {
-          const ended = withLastPuff(a, p => ({ ...p, endedAt: now }))
-          const n = lastPuffNumber(a) + 1
-          return { ...ended, lastPuff: n, puffs: [...ended.puffs, { n, startedAt: now, events: [] }] }
-        })
-      },
-
-      /** Ends the session and files it under history. Returns its id. */
-      finishSession(endedAt?: number): string | null {
+      addMood(emoji: string, label: string, groupId?: string) { addEvent(newMood(emoji, label, groupId)) },
+      addNote(text: string, groupId?: string) { addEvent(newNote(text, groupId)) },
+      removeEvent(id) { changeActive(a => withoutEvent(a, currentPuffNumber(a), id)) },
+      anotherPuff() { changeActive(a => withNextPuff(a, nextPuff(a))) },
+      finishSession(endedAt?: number) {
         const active = ref.current.active
         if (!active) return null
-        const now = Date.now()
-        const end = endedAt ?? now
-        const error = endTimeError(end, latestActivityAt(active), now)
-        if (error) throw new Error(error)
-        setStore(s => {
-          if (!s.active || s.active.id !== active.id) return s
-          const finished: Session = { ...withLastPuff(s.active, p => ({ ...p, endedAt: end })), endedAt: end }
-          return { ...s, active: null, sessions: [finished, ...s.sessions.filter(x => x.id !== finished.id)] }
-        })
+        const end = checkedEnd(active, endedAt)
+        setStore(s => s.active?.id === active.id ? fileSession(s, finished(s.active, currentPuffNumber(s.active), end)) : s)
         return active.id
       },
-
-      /** Reopens a finished session and its last puff. */
-      resumeSession(id: string) {
+      resumeSession(id) {
         if (ref.current.active || !ref.current.sessions.some(s => s.id === id)) return false
+        const now = Date.now()
         setStore(s => {
-          if (s.active) return s
-          const sess = s.sessions.find(x => x.id === id)
-          if (!sess) return s
-          const puffs = sess.puffs.slice()
-          const last = puffs[puffs.length - 1]
-          if (last) puffs[puffs.length - 1] = { ...last, endedAt: undefined }
-          else puffs.push({ n: lastPuffNumber(sess) + 1, startedAt: Date.now(), events: [] })
-          return { ...s, active: { ...sess, lastPuff: lastPuffNumber({ ...sess, puffs }), endedAt: undefined, puffs }, sessions: s.sessions.filter(x => x.id !== id) }
+          const session = s.sessions.find(x => x.id === id)
+          return s.active || !session ? s : activateSession(s, reopened(session, now))
         })
         return true
       },
-
-      removePuffs(id: string, numbers: number[]) {
+      removePuffs(id, numbers) {
         if (!ref.current.sessions.some(s => s.id === id)) return false
-        const removed = new Set(numbers)
-        setStore(s => ({ ...s, sessions: s.sessions.map(session => session.id === id
-          ? { ...session, lastPuff: lastPuffNumber(session), puffs: session.puffs.filter(p => !removed.has(p.n)) }
-          : session) }))
+        setStore(s => updateSession(s, id, session => withoutPuffs(session, numbers)))
         return true
       },
-
-      discardPuff(n: number) {
+      discardPuff(n) {
         const active = ref.current.active
         if (!active) return false
-        const updated = discardSessionPuff(active, n)
-        setStore(s => s.active === active ? { ...s, active: updated } : s)
+        discardSessionPuff(active, n) // Validate before accepting the action.
+        setStore(s => updateSession(s, active.id, session => withDiscardedPuff(session, n)))
         return true
       },
-
-      deleteSession(id: string) {
-        setStore(s => ({ ...s, sessions: s.sessions.filter(x => x.id !== id) }))
-      },
+      deleteSession(id) { setStore(s => withoutSession(s, id)) },
 
       /**
        * Merges a backup in: sessions already here are kept, new ones are added.
        * A session that was in progress when the file was exported is filed as finished.
        */
-      importData(data: ImportedData): { added: number; skipped: number; closedActive: boolean } {
+      importData(data: ImportedData) {
         // Ids already present here, counting the session in progress so it is never duplicated.
         const have = new Set(ref.current.sessions.map(x => x.id))
         if (ref.current.active) have.add(ref.current.active.id)
@@ -243,10 +178,8 @@ export function useStore() {
         })
         return { added: fresh.length, skipped: incoming.length - fresh.length, closedActive }
       },
-    }
+    } satisfies JournalActions
   }, [])
 
   return { store, actions, saveError, unsaved, eraseGuest, journalKey, unreadable: saved.error ? saved.raw : null }
 }
-
-export type Actions = ReturnType<typeof useStore>['actions']

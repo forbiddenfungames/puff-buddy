@@ -5,7 +5,7 @@ import { HistoryScreen } from './screens/HistoryScreen'
 import { LiveScreen } from './screens/LiveScreen'
 import { SessionDetail } from './screens/SessionDetail'
 import { SetupScreen } from './screens/SetupScreen'
-import type { useStore } from './useStore'
+import type { JournalActions } from './sessionRules'
 import type { useCloudStore } from './cloud/useCloudStore'
 import { AccountMenu } from './components/AccountMenu'
 import { AppLogo } from './components/AppLogo'
@@ -17,7 +17,7 @@ import { UsageConsentPrompt } from './components/UsageAnalytics'
 
 export interface TrackerProps {
   store: Store
-  actions: ReturnType<typeof useStore>['actions'] | ReturnType<typeof useCloudStore>['actions']
+  actions: JournalActions
   recovery?: ReactNode
   privacy: PrivacyOptions
   saveState?: 'failed' | 'pending'

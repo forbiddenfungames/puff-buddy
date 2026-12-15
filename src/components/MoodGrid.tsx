@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { uid } from '../useStore'
+import { uid } from '../uid'
 import { MOODS, type Mood } from '../moods'
 import { MAX_NOTE_LENGTH } from '../dataio'
 

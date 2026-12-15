@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SetupScreen } from '../../src/screens/SetupScreen'
 import type { Session } from '../../src/types'
-import type { StartInput } from '../../src/useStore'
+import type { StartInput } from '../../src/sessionRules'
 import { resetBrowser } from './helpers'
 
 afterEach(resetBrowser)

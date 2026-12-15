@@ -11,6 +11,7 @@ import { SessionRepository, type CloudSnapshot, type JournalScope } from './repo
 import { OptimisticQueue } from './optimisticQueue'
 import { OfflineSessionJournal } from './offlineSessionJournal'
 import { optimisticActions } from './optimisticActions'
+import type { JournalActions } from '../sessionRules'
 import type { NoteKey } from './noteCrypto'
 import { useHistoryPages } from './useHistoryPages'
 
@@ -143,7 +144,7 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
       if (!result) throw new Error('Import did not finish. Your backup is unchanged; reconnect and try again.')
       return result
     },
-  }), [repository, mutations, perform, snapshot.cached, offline])
+  } satisfies JournalActions), [repository, mutations, perform, snapshot.cached, offline])
 
   const localDetail = detailId !== undefined && offline.entries.some(e => e.session.id === detailId)
   const locallyReady = localDetail || (view.name === 'session' && (offline.entries.length > 0 || (snapshot.incomplete && !navigator.onLine)))

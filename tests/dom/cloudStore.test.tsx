@@ -268,6 +268,15 @@ test('a dropped connection retries by itself, and a lasting failure is shown wit
   assert.equal(saved().length, 0)
 })
 
+test('a session reopened without puffs can be finished again before the server answers', async () => {
+  const emptied: Session = { ...finished('old'), lastPuff: 1, puffs: [] }
+  const cloud = await openJournal({ sessions: [emptied] }, view.statistics)
+  assert.equal(cloud.run(c => c.actions.resumeSession('old')), true)
+  assert.equal(cloud.run(c => c.actions.finishSession()), 'old')
+  assert.equal(cloud.now.error, '')
+  assert.deepEqual(saved().map(entry => entry.session.puffs.map(p => p.n)), [[2]])
+})
+
 test('changes that need the server wait for the offline session to sync', async () => {
   const cloud = await openJournal()
   cloud.run(c => c.actions.startSession(input))

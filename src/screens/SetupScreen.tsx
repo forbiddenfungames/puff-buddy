@@ -4,7 +4,7 @@ import { StrainPicker } from '../components/StrainPicker'
 import { formatGrams, parseGrams } from '../grams'
 import { loadSetupDraft, saveSetupDraft, type SetupDraft } from '../setupDraft'
 import type { Session, SessionStrain } from '../types'
-import type { StartInput } from '../useStore'
+import type { StartInput } from '../sessionRules'
 import { useToday } from '../useToday'
 
 const PRESETS = [0.25, 0.5, 1, 1.5, 2]

@@ -1,130 +1,122 @@
-import type { PuffEvent, Session, Store } from '../types'
-import { uid, type StartInput } from '../useStore'
-import { discardSessionPuff, lastPuffNumber } from '../sessionPuffs'
-import { endTimeError, latestActivityAt } from '../sessionTiming'
+import type { PuffEvent, Session } from '../types'
+import { discardSessionPuff } from '../sessionPuffs'
+import {
+  activateSession, checkedEnd, currentPuffNumber, fileSession, findSession, finished, newMood, newNote, newSession, nextPuff,
+  reopened, updateSession, withDiscardedPuff, withEvent, withNextPuff, withoutEvent, withoutPuffs, withoutSession, type JournalActions,
+} from '../sessionRules'
 import type { SessionRepository } from './repository'
 import type { OptimisticQueue } from './optimisticQueue'
 
-const sessionIn = (store: Store, id: string) => store.active?.id === id ? store.active : store.sessions.find(s => s.id === id)
-const update = (store: Store, id: string, fn: (s: Session) => Session): Store => ({
-  ...store, active: store.active?.id === id ? fn(store.active) : store.active,
-  sessions: store.sessions.map(s => s.id === id ? fn(s) : s),
-})
-
+/**
+ * Shows each change at once and queues its write. `confirmed` recognizes the
+ * change in a server snapshot, after which it is no longer applied on top.
+ */
 export function optimisticActions(repository: SessionRepository, queue: OptimisticQueue, allowed: (online: boolean) => boolean,
   offline?: { needed: () => boolean; record: (kind: 'start' | 'finish', session: Session) => boolean }) {
-  const eventChange = (id: string, event?: PuffEvent) => {
+  const addEvent = (event: PuffEvent) => {
     const s = queue.store.active
     if (!s || !allowed(false)) return
-    const n = s.puffs[s.puffs.length - 1].n
+    const n = currentPuffNumber(s)
     queue.enqueue({
-      independentEvent: !!event,
-      apply: store => update(store, s.id, session => ({ ...session, puffs: session.puffs.map(p => p.n !== n ? p : {
-        ...p, events: [...p.events.filter(e => e.id !== id), ...(event ? [event] : [])],
-      }) })),
-      confirmed: store => {
-        const exists = sessionIn(store, s.id)?.puffs.find(p => p.n === n)?.events.some(e => e.id === id)
-        return event ? !!exists : !exists
-      },
-      save: () => event ? repository.addEvent(s.id, n, event) : repository.removeEvent(s.id, n, id),
+      independentEvent: true,
+      apply: store => updateSession(store, s.id, session => withEvent(session, n, event)),
+      confirmed: store => !!findSession(store, s.id)?.puffs.find(p => p.n === n)?.events.some(e => e.id === event.id),
+      save: () => repository.addEvent(s.id, n, event),
     })
   }
   return {
-    startSession(input: StartInput) {
+    startSession(input) {
       const local = offline?.needed() ? offline : undefined
       if (queue.store.active || !allowed(!local)) return false
-      const now = Date.now()
-      const session: Session = { ...input, id: uid(), startedAt: now, puffs: [{ n: 1, startedAt: now, events: [] }] }
+      const session = newSession(input)
       if (local) return local.record('start', session)
-      queue.enqueue({ apply: store => ({ ...store, active: session }),
-        confirmed: store => store.active?.id === session.id, save: () => repository.start(session) })
+      queue.enqueue({
+        apply: store => activateSession(store, session),
+        confirmed: store => store.active?.id === session.id,
+        save: () => repository.start(session),
+      })
       return true
     },
-    addMood(emoji: string, label: string, groupId?: string) {
-      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'mood', emoji, label, ...(groupId ? { groupId } : {}) }
-      eventChange(event.id, event)
+    addMood(emoji: string, label: string, groupId?: string) { addEvent(newMood(emoji, label, groupId)) },
+    addNote(text: string, groupId?: string) { addEvent(newNote(text, groupId)) },
+    removeEvent(id) {
+      const s = queue.store.active
+      if (!s || !allowed(false)) return
+      const n = currentPuffNumber(s)
+      queue.enqueue({
+        apply: store => updateSession(store, s.id, session => withoutEvent(session, n, id)),
+        confirmed: store => !findSession(store, s.id)?.puffs.find(p => p.n === n)?.events.some(e => e.id === id),
+        save: () => repository.removeEvent(s.id, n, id),
+      })
     },
-    addNote(text: string, groupId?: string) {
-      const event: PuffEvent = { id: uid(), at: Date.now(), kind: 'note', text, ...(groupId ? { groupId } : {}) }
-      eventChange(event.id, event)
-    },
-    removeEvent(id: string) { eventChange(id) },
     anotherPuff() {
       const s = queue.store.active
       if (!s || !allowed(true)) return
-      const previous = s.puffs[s.puffs.length - 1].n
-      const n = lastPuffNumber(s) + 1, now = Date.now()
+      const next = nextPuff(s)
       queue.enqueue({
-        apply: store => update(store, s.id, session => ({ ...session, lastPuff: n, puffs: [
-          ...session.puffs.filter(p => p.n !== n).map(p => p.n === previous ? { ...p, endedAt: now } : p),
-          { n, startedAt: now, events: [] },
-        ] })),
-        confirmed: store => sessionIn(store, s.id)?.puffs.some(p => p.n === n && p.startedAt === now) ?? false,
-        save: () => repository.another(s.id, previous, now, n),
+        apply: store => updateSession(store, s.id, session => withNextPuff(session, next)),
+        confirmed: store => findSession(store, s.id)?.puffs.some(p => p.n === next.n && p.startedAt === next.at) ?? false,
+        save: () => repository.another(s.id, next.previous, next.at, next.n),
       })
     },
     finishSession(endedAt?: number) {
       const s = queue.store.active
       const local = offline?.needed() ? offline : undefined
       if (!s || !allowed(!local)) return null
-      const now = Date.now(), end = endedAt ?? now
-      const error = endTimeError(end, latestActivityAt(s), now)
-      if (error) throw new Error(error)
-      const n = s.puffs[s.puffs.length - 1].n
-      const finish = (session: Session): Session => ({ ...session, endedAt: end,
-        puffs: session.puffs.map(p => p.n === n ? { ...p, endedAt: end } : p) })
-      if (local) return local.record('finish', finish(s)) ? s.id : null
+      const end = checkedEnd(s, endedAt)
+      const n = currentPuffNumber(s)
+      if (local) return local.record('finish', finished(s, n, end)) ? s.id : null
       queue.enqueue({
-        apply: store => {
-          const finished = finish(sessionIn(store, s.id) ?? s)
-          return { ...store, active: store.active?.id === s.id ? null : store.active,
-            sessions: [finished, ...store.sessions.filter(x => x.id !== s.id)] }
-        },
+        apply: store => fileSession(store, finished(findSession(store, s.id) ?? s, n, end)),
         confirmed: store => store.sessions.some(x => x.id === s.id && x.endedAt === end),
         save: () => repository.finish(s.id, n, end),
       })
       return s.id
     },
-    resumeSession(id: string) {
+    resumeSession(id) {
       const s = queue.store.sessions.find(x => x.id === id)
       if (!s || queue.store.active || !allowed(true)) return false
       const now = Date.now()
       queue.enqueue({
-        apply: store => {
-          const session = sessionIn(store, id) ?? s
-          const puffs = session.puffs.length ? session.puffs.map((p, i) => i === session.puffs.length - 1 ? { ...p, endedAt: undefined } : p)
-            : [{ n: lastPuffNumber(session) + 1, startedAt: now, events: [] }]
-          return { ...store, active: { ...session, endedAt: undefined, puffs }, sessions: store.sessions.filter(x => x.id !== id) }
-        },
+        apply: store => activateSession(store, reopened(findSession(store, id) ?? s, now)),
         confirmed: store => store.active?.id === id,
         save: () => repository.resume(id),
       })
       return true
     },
-    removePuffs(id: string, numbers: number[]) {
+    removePuffs(id, numbers) {
       if (!queue.store.sessions.some(s => s.id === id) || !allowed(true)) return false
       queue.enqueue({
-        apply: store => update(store, id, s => ({ ...s, lastPuff: lastPuffNumber(s), puffs: s.puffs.filter(p => !numbers.includes(p.n)) })),
-        confirmed: store => !!sessionIn(store, id) && !sessionIn(store, id)!.puffs.some(p => numbers.includes(p.n)),
+        apply: store => updateSession(store, id, session => withoutPuffs(session, numbers)),
+        confirmed: store => {
+          const session = findSession(store, id)
+          return !!session && !session.puffs.some(p => numbers.includes(p.n))
+        },
         save: () => repository.removePuffs(id, numbers),
       })
       return true
     },
-    discardPuff(n: number) {
+    discardPuff(n) {
       const s = queue.store.active
       if (!s || !allowed(true)) return false
       discardSessionPuff(s, n) // Validate before accepting the action.
       queue.enqueue({
-        apply: store => update(store, s.id, session => session.endedAt === undefined && session.puffs.length > 1 && session.puffs.some(p => p.n === n) ? discardSessionPuff(session, n) : session),
-        confirmed: store => !!sessionIn(store, s.id) && !sessionIn(store, s.id)!.puffs.some(p => p.n === n),
+        apply: store => updateSession(store, s.id, session => withDiscardedPuff(session, n)),
+        confirmed: store => {
+          const session = findSession(store, s.id)
+          return !!session && !session.puffs.some(p => p.n === n)
+        },
         save: () => repository.discardPuff(s.id, n),
       })
       return true
     },
-    deleteSession(id: string) {
+    deleteSession(id) {
       if (!allowed(true)) return
-      queue.enqueue({ apply: store => ({ ...store, sessions: store.sessions.filter(s => s.id !== id) }),
-        confirmed: store => !sessionIn(store, id), save: () => repository.removeSession(id) })
+      queue.enqueue({
+        apply: store => withoutSession(store, id),
+        confirmed: store => !findSession(store, id),
+        save: () => repository.removeSession(id),
+      })
     },
-  }
+  } satisfies Omit<JournalActions, 'importData'>
 }
