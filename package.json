@@ -18,7 +18,7 @@
     "check:rules": "node --import tsx tools/check-rules-release.mjs",
     "test:recovery": "tsx --tsconfig tests/tsconfig.json --test tests/recovery.test.tsx",
     "test:optimistic": "tsx --tsconfig tests/tsconfig.json --test tests/optimistic.test.ts",
-    "test:sync": "firebase emulators:exec --only firestore --project demo-puff-tracker \"tsx --tsconfig tests/tsconfig.json --test --test-timeout=30000 tests/emulator/sync.test.ts\"",
+    "test:sync": "firebase emulators:exec --only firestore --project demo-puff-buddy \"tsx --tsconfig tests/tsconfig.json --test --test-timeout=30000 tests/emulator/sync.test.ts\"",
     "strains": "python3 tools/build-strains.py",
     "test:dom": "tsx --tsconfig tests/tsconfig.json --test \"tests/dom/*.test.tsx\"",
     "test": "tsx --tsconfig tests/tsconfig.json --test \"tests/*.test.{ts,tsx}\" \"tests/dom/*.test.tsx\""

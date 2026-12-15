@@ -9,7 +9,7 @@ test('only the large homepage illustration uses the colorful mascot', () => {
   const setup = renderToStaticMarkup(<SetupScreen sessions={[]} onStart={() => {}} />)
   const [intro, form] = setup.split('</section>')
   assert.match(intro, /<img[^>]*src="\.\/mascot\.webp"[^>]*alt=""/)
-  assert.equal(form.match(/src="\.\/puff-tracker\.svg"/g)?.length, 2)
+  assert.equal(form.match(/src="\.\/puff-buddy\.svg"/g)?.length, 2)
   assert.doesNotMatch(form, /mascot\.webp/)
   assert.ok(readFileSync(new URL('../public/mascot.webp', import.meta.url)).length > 0)
 })
@@ -22,13 +22,13 @@ test('the journal, timer and privacy page use the same local logo as both favico
 
   for (const html of [home, policy]) {
     assert.match(html, /<title>[^<]*Puff Buddy[^<]*<\/title>/)
-    assert.match(html, /<link rel="icon"[^>]*href="\.\/puff-tracker\.svg"/)
+    assert.match(html, /<link rel="icon"[^>]*href="\.\/puff-buddy\.svg"/)
     assert.match(html, /<link rel="apple-touch-icon"[^>]*href="\.\/apple-touch-icon\.png"/)
   }
   for (const html of [setup, timer, policy]) {
-    assert.match(html, /<img[^>]*src="\.\/puff-tracker\.svg"[^>]*alt=""/)
+    assert.match(html, /<img[^>]*src="\.\/puff-buddy\.svg"[^>]*alt=""/)
   }
-  for (const icon of ['puff-tracker.svg', 'apple-touch-icon.png']) {
+  for (const icon of ['puff-buddy.svg', 'apple-touch-icon.png']) {
     assert.ok(readFileSync(new URL('../public/' + icon, import.meta.url)).length > 0)
   }
 })

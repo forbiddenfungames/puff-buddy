@@ -130,7 +130,7 @@ In the repository's **Settings → Pages**, choose **GitHub Actions** as the
 source. The [deployment workflow](.github/workflows/deploy.yml) runs on pushes
 to `main` and manual dispatch. The [CI workflow](.github/workflows/ci.yml) runs
 the same checks on other branches. The deployment sets `BASE_PATH` to `./` so one
-build works at both `/puff-tracker/` and the root of a custom domain.
+build works at both `/puff-buddy/` and the root of a custom domain.
 
 Give the journal a dedicated hostname to keep other projects from accessing
 its browser storage. Browser storage stays with the old hostname. Before

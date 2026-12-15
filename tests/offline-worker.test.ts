@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 
 test('only the app shell and published static files use the offline cache', async () => {
-  const scope = 'https://example.test/puff-tracker/'
+  const scope = 'https://example.test/puff-buddy/'
   const listeners = new Map<string, (event: unknown) => void>()
   const matches: string[] = []
   let storageAvailable = true

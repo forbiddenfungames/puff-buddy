@@ -78,7 +78,7 @@ test('the journal footer and overview link directly to the same policy on both h
   for (const html of [footer, about]) {
     const link = html.match(/<a\b[^>]*href="([^"]+)"[^>]*>Privacy Policy<\/a>/i)
     assert.ok(link, 'Missing public Privacy Policy link')
-    for (const base of ['/', '/puff-tracker/']) {
+    for (const base of ['/', '/puff-buddy/']) {
       const location: URL = new URL(link[1], 'https://example.test' + base + '#/session')
       assert.equal(location.href, 'https://example.test' + base + 'privacy.html')
     }

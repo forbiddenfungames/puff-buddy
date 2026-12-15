@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { backTo, navigate, parseView, readView, viewPath, type View } from '../src/navigation'
 
 // Keep a real URL per entry so fragment changes preserve the deployment subpath.
-function browserHistory(start = 'https://example.com/puff-tracker/?test=1') {
+function browserHistory(start = 'https://example.com/puff-buddy/?test=1') {
   const entries = [{ url: 'https://outside.example/', state: null as unknown }, { url: start, state: null as unknown }]
   let index = 1
   const browser = {
@@ -40,7 +40,7 @@ test('Back and Forward traverse screens without changing the hosting path or que
   browser.history.forward()
   browser.history.forward()
   assert.deepEqual(readView(browser), { name: 'detail', id: 'saved' })
-  assert.equal(browser.location.pathname, '/puff-tracker/')
+  assert.equal(browser.location.pathname, '/puff-buddy/')
   assert.equal(browser.location.search, '?test=1')
 })
 
@@ -97,7 +97,7 @@ test('strain filters survive Back and Forward but stay out of URLs and persisted
 test('legacy links and parent entries discard strain names, including malformed ones', () => {
   for (const hash of ['#/history?strain=', '#/history?strain=Sensitive%20Name', '#/history?strain=%E0%A4%A']) {
     assert.deepEqual(parseView(hash), { name: 'history' })
-    assert.equal(browserHistory('https://example.com/puff-tracker/' + hash).location.hash, '#/history')
+    assert.equal(browserHistory('https://example.com/puff-buddy/' + hash).location.hash, '#/history')
   }
   const browser = browserHistory()
   browser.history.replaceState({ puffTracker: { path: '#/history/saved', parents: ['#/history?strain=Sensitive'] } }, '', '#/history/saved')
@@ -172,7 +172,7 @@ test('Back dismisses a dialog and finishing replaces it instead of reopening it 
 })
 
 test('a direct detail link reloads in place and the app Back button has a safe fallback', () => {
-  const browser = browserHistory('https://example.com/puff-tracker/#/history/saved/edit')
+  const browser = browserHistory('https://example.com/puff-buddy/#/history/saved/edit')
   assert.deepEqual(readView(browser), { name: 'detail', id: 'saved', editing: true })
   backTo(browser, { name: 'detail', id: 'saved' })
   backTo(browser, { name: 'history' })

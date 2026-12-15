@@ -9,7 +9,7 @@ export function offlineShell(): Plugin {
     enforce: 'post',
     generateBundle(_, bundle) {
       const worker = readFileSync(new URL('../src/sw/offline-worker.js', import.meta.url), 'utf8')
-      const publicFiles = ['about.html', 'privacy.html', 'puff-tracker.svg', 'apple-touch-icon.png',
+      const publicFiles = ['about.html', 'privacy.html', 'puff-buddy.svg', 'apple-touch-icon.png',
         'mascot.webp', 'google-sign-in.svg', 'font-licenses.txt', 'leafly-data-license.txt']
       const shell = ['index.html', ...publicFiles]
       const optional: string[] = []

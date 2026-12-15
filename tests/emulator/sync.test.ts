@@ -39,7 +39,7 @@ const authenticated = (uid: string, ageSeconds = 0) => env.authenticatedContext(
 
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-puff-tracker',
+    projectId: 'demo-puff-buddy',
     firestore: { rules: await readFile('firestore.rules', 'utf8'), ...emulator },
   })
 })
@@ -640,7 +640,7 @@ test('custom strain lookup reads only custom session documents and returns finis
   // An unfiltered session query or a read of puffs, events or state must fail,
   // even when the caller would ultimately discard those documents.
   const restricted = await initializeTestEnvironment({
-    projectId: 'demo-puff-tracker-custom-strains',
+    projectId: 'demo-puff-buddy-custom-strains',
     firestore: { ...emulator, rules: `
       rules_version = '2';
       service cloud.firestore {
@@ -1225,7 +1225,7 @@ test('the old production rules reproduce the phone failure; updating rules and r
     .replace('s.lastPuff >= 0', 's.lastPuff > 0')
     .replace(/^.*&& \(!\('puffNumbers'.*\r?\n/m, '')
   assert.notEqual(oldRules, currentRules)
-  const projectId = 'demo-puff-tracker-phone-recovery'
+  const projectId = 'demo-puff-buddy-phone-recovery'
   let oldEnv = await initializeTestEnvironment({ projectId, firestore: { rules: oldRules, ...emulator } })
   const storage = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
