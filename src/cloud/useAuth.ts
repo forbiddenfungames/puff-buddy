@@ -8,7 +8,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth'
-import { applyTabPersistence, auth, syncError } from './firebase'
+import { auth, syncError } from './firebase'
 import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
 import { forgetNoteKey, notePolicyCacheKey } from './deviceNoteKey'
@@ -27,47 +27,35 @@ export function useAuth() {
   const [error, setError] = useState('')
   const changing = useRef(false)
   const previous = useRef<string>()
-  useEffect(() => {
-    let cancelled = false
-    let stop: (() => void) | undefined
-    const fail = (e: unknown) => {
-      if (!cancelled) {
-        setError(syncError(e))
-        setLoading(false)
-      }
-    }
-    void applyTabPersistence(auth)
-      .then(() => {
-        if (cancelled) return
-        stop = onAuthStateChanged(
-          auth,
-          next => {
-            if (changing.current) return
-            if (previous.current && previous.current !== next?.uid) {
-              // A revoked session can end outside the sign-out button. Drop the
-              // old SDK instance before another login.
-              try {
-                clearSetupDraft(previous.current)
-              } catch {
-                /* Storage is unavailable. */
-              }
-              setLoading(true)
-              window.location.reload()
-              return
+  useEffect(
+    () =>
+      onAuthStateChanged(
+        auth,
+        next => {
+          if (changing.current) return
+          if (previous.current && previous.current !== next?.uid) {
+            // The login can end outside the sign-out button, or change in another
+            // tab. Drop the old SDK instance before showing another account.
+            try {
+              clearSetupDraft(previous.current)
+            } catch {
+              /* Storage is unavailable. */
             }
-            previous.current = next?.uid
-            setUser(next)
-            setLoading(false)
-          },
-          fail,
-        )
-      })
-      .catch(fail)
-    return () => {
-      cancelled = true
-      stop?.()
-    }
-  }, [])
+            setLoading(true)
+            window.location.reload()
+            return
+          }
+          previous.current = next?.uid
+          setUser(next)
+          setLoading(false)
+        },
+        e => {
+          setError(syncError(e))
+          setLoading(false)
+        },
+      ),
+    [],
+  )
 
   const login = async () => {
     if (changing.current) return

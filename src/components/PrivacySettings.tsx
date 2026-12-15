@@ -43,8 +43,9 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
       <p className="data-copy">
         {account ? (
           <>
-            Signed in as <strong>{account.email}</strong>. This browser saves loaded sessions for offline use. Copies
-            can remain after sign-out. Choose <strong>Forget this device</strong> to clear them.
+            Signed in as <strong>{account.email}</strong>. You stay signed in on this browser until you sign out. It
+            saves loaded sessions for offline use, and copies can remain after sign-out. Choose{' '}
+            <strong>Forget this device</strong> to clear them.
           </>
         ) : (
           'Guest sessions and unfinished strain searches are saved in this browser. Anyone using this browser profile can see them.'

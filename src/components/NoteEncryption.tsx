@@ -4,7 +4,8 @@ import { validateNotePassword } from '../cloud/noteCrypto'
 type PasswordAction = (password: string, remember: boolean) => Promise<void>
 /** Password inputs submit text. Only a file input could submit anything else. */
 const fieldText = (value: FormDataEntryValue | null) => (typeof value === 'string' ? value : '')
-const trustHelp = 'Unlock encrypted notes automatically when you sign back in here. Only trust a private browser.'
+const trustHelp =
+  'Unlock encrypted notes automatically whenever this browser is signed in to your account. Only trust a private browser.'
 
 function TrustBrowser({
   checked,

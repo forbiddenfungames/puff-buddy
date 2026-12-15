@@ -206,9 +206,9 @@ network write. Old owner-marked copies are separated from the guest journal
 before guest access. A full browser store can block that transfer. Preserve
 the original browser data and export an available copy before clearing space.
 
-Firebase Authentication uses [session persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence).
-On first load, a remembered login from a previous build can move into this
-tab. Use **Forget this device** to remove previous offline data after syncing.
+Firebase Authentication uses [local persistence](https://firebase.google.com/docs/auth/web/auth-state-persistence), so a login lasts until sign-out.
+A tab signed in under an earlier build keeps its tab-only login until it
+closes. Use **Forget this device** to remove previous offline data after syncing.
 Google sign-in requires a connection. After the deployed app has cached its
 files, it can reopen offline. Firestore automatically caches loaded account
 records in supported browsers. Signed-in users can start and finish sessions

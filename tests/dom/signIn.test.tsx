@@ -95,13 +95,15 @@ test('a second tap while the sign-in window is open does not open another', asyn
   assert.equal(calls.length, 1)
 })
 
-test('a browser that cannot restore logins reports it instead of loading forever', async () => {
-  google.persistence = async () => {
-    throw new Error('Storage is blocked.')
-  }
-  const auth = await openAuth('alice')
-  assert.equal(auth.state.loading, false)
-  assert.equal(auth.state.error, 'Storage is blocked.')
+test('signing in or out in another tab is followed here', async t => {
+  const reload = t.mock.method(window.location, 'reload', () => {})
+  const auth = await openAuth()
+  act(() => google.become(person('alice')))
+  assert.equal(auth.uid, 'alice')
+  assert.equal(reload.mock.callCount(), 0)
+  act(() => google.become(null))
+  assert.equal(reload.mock.callCount(), 1)
+  assert.equal(auth.state.loading, true)
 })
 
 test('signing out clears the draft but keeps unsynced work, recovery copies and trust', async () => {

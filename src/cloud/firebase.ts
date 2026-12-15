@@ -6,7 +6,6 @@ import {
   indexedDBLocalPersistence,
   inMemoryPersistence,
   initializeAuth,
-  setPersistence,
 } from 'firebase/auth'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
@@ -19,20 +18,11 @@ if (siteKey) {
   })
 }
 export const auth = initializeAuth(app, {
-  // Include legacy stores so the SDK can move existing logins out of them.
-  persistence: [browserSessionPersistence, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence],
+  // Stay signed in until the user signs out, in every tab of this browser. The
+  // SDK uses the first store that works here. An earlier version kept logins in
+  // tab storage, which still has to be listed so those tabs stay signed in.
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
   popupRedirectResolver: browserPopupRedirectResolver,
 })
-
-// Only expose Auth after moving the previous build’s remembered login into
-// tab storage. The SDK removes its own previous entry during setPersistence.
-export async function applyTabPersistence(client: typeof auth) {
-  await client.authStateReady()
-  try {
-    await setPersistence(client, browserSessionPersistence)
-  } catch {
-    await setPersistence(client, inMemoryPersistence)
-  }
-}
 
 export { syncError } from './syncError'

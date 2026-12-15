@@ -52,7 +52,6 @@ export const google = {
   listeners: new Set<AuthListener>(),
   /** Who the next popup returns, or the error it ends with. */
   popup: (): User => person('alice'),
-  persistence: async () => {},
   deleteUser: async () => {},
   /** Changes the signed-in account and tells listeners, as the SDK does. */
   become(user: User | null) {
@@ -101,7 +100,6 @@ mock.module(source('cloud/firebase.ts'), {
   namedExports: {
     auth: google.client,
     syncError,
-    applyTabPersistence: () => google.persistence(),
   },
 })
 
@@ -346,7 +344,6 @@ export function resetCloud() {
   google.client.currentUser = null
   google.listeners.clear()
   google.popup = () => person('alice')
-  google.persistence = async () => {}
   google.deleteUser = async () => {}
   database.close = async () => {}
   policyServer.data = undefined

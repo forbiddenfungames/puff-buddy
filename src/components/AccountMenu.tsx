@@ -116,7 +116,10 @@ export function AccountMenu({
             </span>
           </button>
         ) : (
-          <GoogleSignInButton busy={auth.busy} onClick={() => void auth.login()} />
+          <>
+            <GoogleSignInButton busy={auth.busy} onClick={() => void auth.login()} />
+            <p>You stay signed in on this browser until you sign out.</p>
+          </>
         )}
         <button
           type="button"

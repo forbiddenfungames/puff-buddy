@@ -42,7 +42,8 @@ the latest 20 finished sessions. Choose **Show more sessions** for older
 entries or **Show timeline and notes** to load one signed-in entry in detail.
 Search and Statistics use the entire journal. In Settings, **Prepare export
 and view totals** loads the journal for a backup or readable copy.
-Google sign-in requires a connection and lasts for the browser tab session.
+Google sign-in requires a connection. You stay signed in on that browser, in
+every tab, until you sign out. Sign out on shared devices.
 After the deployed app has loaded online and cached its files, you can reopen
 it offline. Guest sessions stay in this browser. While signed in, the browser
 automatically saves the account records it loads for offline use. Regular
@@ -81,7 +82,7 @@ old local copies and exports can contain readable notes.
 
 The **Encrypt** dialog starts with **Trust this browser after sign-out** unchecked.
 On a private browser, you can select it here or when you unlock your notes.
-Anyone who signs back in to the same account in that browser profile can then
+Anyone who opens the signed-in journal in that browser profile can then
 open its notes without entering the journal password. Leave this option off
 on shared browsers. To change it later, open the **Decrypt** dialog, change
 the checkbox and choose **Save trust preference**. Your notes stay encrypted.
