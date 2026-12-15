@@ -5,6 +5,10 @@ import { TYPE_LABEL, type Session, type SessionStrain, type Strain, type StrainS
 import { LeaflyLink } from './LeaflyLink'
 import { MAX_STRAIN_LENGTH } from '../dataio'
 
+const optionId = (index: number) => `strain-option-${index}`
+/** Cursor value for the custom entry, whose position moves as more strains load above it. */
+const CUSTOM = -1
+
 export function StrainPicker({
   value,
   onChange,
@@ -95,6 +99,7 @@ export function StrainPicker({
   const hasMore = results.length < matches.length
   const trimmed = q.trim()
   const total = results.length + (showCustom ? 1 : 0)
+  const active = cursor !== CUSTOM ? cursor : showCustom ? results.length : 0
 
   useEffect(() => {
     setCursor(0)
@@ -112,6 +117,11 @@ export function StrainPicker({
     else if (showCustom) pickCustom()
   }
 
+  const moveTo = (i: number) => {
+    setCursor(i === results.length ? CUSTOM : i)
+    document.getElementById(optionId(i))?.scrollIntoView({ block: 'nearest' })
+  }
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       setOpen(false)
@@ -120,13 +130,13 @@ export function StrainPicker({
     if (!open || total === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setCursor(c => (c + 1) % total)
+      moveTo((active + 1) % total)
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setCursor(c => (c - 1 + total) % total)
+      moveTo((active - 1 + total) % total)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      choose(cursor)
+      choose(active)
     }
   }
 
@@ -191,13 +201,14 @@ export function StrainPicker({
         }}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onBlur={() => setOpen(false)}
         onKeyDown={onKey}
         autoComplete="off"
         spellCheck={false}
         role="combobox"
         aria-expanded={listOpen}
         aria-controls="strain-results"
+        aria-activedescendant={listOpen && active < total ? optionId(active) : undefined}
         aria-autocomplete="list"
         aria-label="Strain"
       />
@@ -210,7 +221,8 @@ export function StrainPicker({
           onMouseDown={e => e.preventDefault()}
           onScroll={e => {
             const list = e.currentTarget
-            if (hasMore && list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
+            // Loading more would push a highlighted custom entry out of view.
+            if (hasMore && cursor !== CUSTOM && list.scrollHeight - list.scrollTop - list.clientHeight < 80) {
               setVisibleCount(count => Math.min(count + 8, matches.length))
             }
           }}
@@ -230,11 +242,12 @@ export function StrainPicker({
           {results.map(({ strain, leafly }, i) => (
             <li
               key={strain.name}
+              id={optionId(i)}
               role="option"
-              aria-selected={i === cursor}
-              className={'picker-row' + (i === cursor ? ' is-active' : '')}
+              aria-selected={i === active}
+              className={'picker-row' + (i === active ? ' is-active' : '')}
               onMouseDown={e => e.preventDefault()}
-              onMouseEnter={() => setCursor(i)}
+              onMouseMove={() => setCursor(i)}
               onClick={() => pick(strain)}
             >
               <span className={`type-dot type-${strain.type}`} />
@@ -249,11 +262,12 @@ export function StrainPicker({
           ))}
           {showCustom && (
             <li
+              id={optionId(results.length)}
               role="option"
-              aria-selected={cursor === results.length}
-              className={'picker-row picker-custom' + (cursor === results.length ? ' is-active' : '')}
+              aria-selected={active === results.length}
+              className={'picker-row picker-custom' + (active === results.length ? ' is-active' : '')}
               onMouseDown={e => e.preventDefault()}
-              onMouseEnter={() => setCursor(results.length)}
+              onMouseMove={() => setCursor(CUSTOM)}
               onClick={pickCustom}
             >
               <span className="type-dot type-unknown" />

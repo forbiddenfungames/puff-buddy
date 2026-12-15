@@ -15,6 +15,19 @@ interface Row {
   ids: string[]
 }
 
+function removalText(row: Row) {
+  const moods = row.moods.length > 0
+  const word = row.text === undefined ? 'emotion' : 'note'
+  // A popup submission holds one note; several entries without moods are grouped notes.
+  const many = row.count > 1 && (word === 'emotion' || !moods)
+  const [these, entry] = many ? ['these', word + 's'] : ['this', word]
+  return {
+    title: `Remove ${these} ${entry}?`,
+    copy: `${many ? 'These' : 'This'} ${entry}${word === 'note' && moods ? ' and its emotions' : ''} will be removed.`,
+    action: `Remove ${entry}`,
+  }
+}
+
 /** Popup submissions stay distinct; only consecutive main-screen text notes merge by time. */
 export function groupEvents(events: PuffEvent[], windowMs = 60_000): Row[] {
   const rows: Row[] = []
@@ -64,13 +77,14 @@ export function Feed({
   emptyText?: string
 }) {
   const [toggledTimes, setToggledTimes] = useState<Set<string>>(() => new Set())
-  const [pendingRemoval, setPendingRemoval] = useState<string[]>([])
+  const [pendingRemoval, setPendingRemoval] = useState<Row | null>(null)
   const removalDialog = useRef<HTMLDialogElement>(null)
   const confirmationId = useId()
   const cancelRemoval = () => {
     removalDialog.current?.close()
-    setPendingRemoval([])
+    setPendingRemoval(null)
   }
+  const removal = pendingRemoval && removalText(pendingRemoval)
   const rows = groupEvents(events)
   if (order === 'newest') rows.reverse()
   if (rows.length === 0) return emptyText ? <p className="feed-empty">{emptyText}</p> : null
@@ -110,7 +124,7 @@ export function Feed({
               className="feed-remove"
               aria-label={r.kind === 'note' ? (r.count > 1 ? 'Remove grouped notes' : 'Remove note') : `Remove ${r.moods.map(m => m.label).join(', ')}${r.text !== undefined ? ' and note' : ''}`}
               onClick={() => {
-                setPendingRemoval([...r.ids])
+                setPendingRemoval(r)
                 removalDialog.current?.showModal()
               }}
             >
@@ -126,15 +140,15 @@ export function Feed({
     <dialog ref={removalDialog} className="confirm-dialog" aria-labelledby={`${confirmationId}-title`}
       aria-describedby={`${confirmationId}-copy`}
       onCancel={event => { event.preventDefault(); cancelRemoval() }}>
-      <h2 id={`${confirmationId}-title`}>Remove this note?</h2>
-      <p id={`${confirmationId}-copy`}>This note and its emotions will be removed.</p>
+      <h2 id={`${confirmationId}-title`}>{removal?.title}</h2>
+      <p id={`${confirmationId}-copy`}>{removal?.copy}</p>
       <div className="data-actions">
         <button type="button" className="btn btn-secondary" autoFocus onClick={cancelRemoval}>Cancel</button>
         <button type="button" className="btn btn-danger" onClick={() => {
-          const ids = pendingRemoval
+          const ids = pendingRemoval?.ids ?? []
           cancelRemoval()
           ids.forEach(id => onRemove?.(id))
-        }}>Remove note</button>
+        }}>{removal?.action}</button>
       </div>
     </dialog>
     </>

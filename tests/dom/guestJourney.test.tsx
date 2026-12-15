@@ -214,6 +214,26 @@ test('Clear device history removes the guest journal after confirmation', async 
   await screen.findByText(/Guest sessions live in this browser/)
   assert.equal(localStorage.getItem(KEY), null)
   assert.equal(location.hash, '#/settings')
+  const cleared = 'Guest history and the saved draft were cleared.'
+  assert.equal(screen.getByText(cleared).getAttribute('role'), 'status')
+
+  await user.click(screen.getByRole('button', { name: /^History/ }))
+  await user.click(screen.getByRole('button', { name: 'Account' }))
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  assert.ok(screen.getByRole('button', { name: 'Clear device history' }))
+  assert.equal(screen.queryByText(cleared), null, 'the confirmation does not linger after leaving Settings')
+})
+
+test('Clear device history reports a failure when another tab changed the journal', async () => {
+  const user = userEvent.setup()
+  openSavedJournal({ sessions: [northernLights] }, '#/settings')
+  localStorage.setItem(KEY, JSON.stringify({ version: 1, active: null, sessions: [] }))
+  await user.click(screen.getByRole('button', { name: 'Clear device history' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear device history' }))
+
+  assert.match(screen.getByRole('alert').textContent, /Device history changed in another tab/)
+  assert.equal(screen.queryByText(/were cleared/), null)
+  assert.notEqual(localStorage.getItem(KEY), null)
 })
 
 test('a journal changed in another tab raises a storage warning with a backup of this tab', async () => {

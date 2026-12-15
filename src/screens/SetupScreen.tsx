@@ -3,9 +3,9 @@ import { AppLogo } from '../components/AppLogo'
 import { StrainPicker } from '../components/StrainPicker'
 import { formatGrams, parseGrams } from '../grams'
 import { loadSetupDraft, saveSetupDraft, type SetupDraft } from '../setupDraft'
-import { todayISO } from '../time'
 import type { Session, SessionStrain } from '../types'
 import type { StartInput } from '../useStore'
+import { useToday } from '../useToday'
 
 const PRESETS = [0.25, 0.5, 1, 1.5, 2]
 
@@ -15,7 +15,10 @@ export function SetupScreen({ onStart, sessions, loadStrainHistory, userId }: {
   loadStrainHistory?: () => Promise<{ strain: SessionStrain }[]>
   userId?: string
 }) {
-  const [date, setDate] = useState(todayISO)
+  const today = useToday()
+  /** Null follows the current day until the user edits the field. */
+  const [pickedDate, setPickedDate] = useState<string | null>(null)
+  const date = pickedDate ?? today
   const [draft, setDraft] = useState<SetupDraft>(() => loadSetupDraft(userId))
   const update = (edits: Partial<SetupDraft>) => {
     setDraft(previous => ({ ...previous, ...edits }))
@@ -57,7 +60,7 @@ export function SetupScreen({ onStart, sessions, loadStrainHistory, userId }: {
 
         <label className="field">
           <span className="field-label">Date</span>
-          <input className="input input-mono" type="date" value={date} onChange={e => setDate(e.target.value)} required />
+          <input className="input input-mono" type="date" value={date} onChange={e => setPickedDate(e.target.value)} required />
         </label>
 
         <div className="field">

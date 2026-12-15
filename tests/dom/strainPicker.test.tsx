@@ -1,7 +1,7 @@
 import './register'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SetupScreen } from '../../src/screens/SetupScreen'
 import type { Session } from '../../src/types'
@@ -81,6 +81,63 @@ test('Escape closes the suggestions and typing opens them again', async () => {
   assert.equal(strainInput().getAttribute('aria-expanded'), 'false')
   await user.keyboard('x')
   assert.ok(screen.getByRole('listbox'))
+})
+
+test('the search field points screen readers at the highlighted option', async () => {
+  const user = userEvent.setup()
+  openSetup()
+  const announced = () => document.getElementById(strainInput().getAttribute('aria-activedescendant') ?? '')
+  assert.equal(announced(), null)
+
+  await user.type(strainInput(), 'blue dre')
+  await screen.findByRole('option', { name: /Use “blue dre” as a custom strain/ })
+  await screen.findAllByText(/Showing \d+ of/)
+  const options = screen.getAllByRole('option')
+  assert.equal(new Set(options.map(option => option.id)).size, options.length, 'every option has its own id')
+  assert.equal(announced(), options[0])
+  await user.keyboard('{ArrowDown}')
+  assert.equal(announced(), options[1])
+  await user.keyboard('{ArrowUp}{ArrowUp}')
+  assert.equal(announced(), options[options.length - 1], 'the custom entry is announced too')
+
+  await user.keyboard('{Escape}')
+  assert.equal(strainInput().hasAttribute('aria-activedescendant'), false)
+})
+
+test('arrow keys keep the highlighted option in view without losing the custom entry', async t => {
+  const user = userEvent.setup()
+  const scrolled: string[] = []
+  t.mock.method(Element.prototype, 'scrollIntoView', function (this: Element) { scrolled.push(this.id) })
+  const { started } = openSetup()
+  await user.type(strainInput(), 'blue dre')
+  await screen.findAllByText(/Showing \d+ of/)
+  await user.keyboard('{ArrowDown}')
+  assert.deepEqual(scrolled, [selectedOption()[0].id])
+
+  await user.clear(strainInput())
+  await user.type(strainInput(), 'haz')
+  await screen.findByText(/Showing 8 of/)
+  await user.keyboard('{ArrowUp}')
+  assert.equal(scrolled.at(-1), selectedOption()[0].id)
+  // Reaching the bottom normally loads more strains above the custom entry.
+  fireEvent.scroll(screen.getByRole('listbox'))
+  assert.match(selectedOption()[0].textContent, /Use “haz” as a custom strain/)
+  await user.keyboard('{Enter}')
+  assert.ok(screen.getByText('manually added'))
+  assert.equal(started.length, 0)
+})
+
+test('leaving the search field closes the list at once, and coming straight back keeps it open', async () => {
+  const user = userEvent.setup()
+  openSetup()
+  await user.type(strainInput(), 'haze')
+  await screen.findByRole('listbox')
+  fireEvent.blur(strainInput())
+  assert.equal(screen.queryByRole('listbox'), null)
+
+  fireEvent.focus(strainInput())
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.ok(screen.getByRole('listbox'), 'no leftover timer closes the reopened list')
 })
 
 test('the form explains what is missing and accepts a comma as the decimal separator', async () => {

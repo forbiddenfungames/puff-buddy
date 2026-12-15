@@ -5,6 +5,8 @@ type Action = { label: string; description: string; run: () => void | Promise<vo
 export interface PrivacyOptions {
   encryption?: ReactNode
   clearGuest?: () => void
+  /** Clearing remounts the journal, so its confirmation is kept by the owner. */
+  guestCleared?: boolean
   account?: {
     email: string
     forget: () => Promise<void>
@@ -14,14 +16,13 @@ export interface PrivacyOptions {
 }
 
 export function PrivacySettings({ options, busy }: { options: PrivacyOptions; busy: boolean }) {
-  const { account, clearGuest } = options
+  const { account, clearGuest, guestCleared } = options
   const dialog = useRef<HTMLDialogElement>(null)
   const [action, setAction] = useState<Action | null>(null)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const ask = (next: Action) => {
     setAction(next)
-    setMessage(''); setError('')
+    setError('')
     dialog.current?.showModal()
   }
   const confirm = async () => {
@@ -29,7 +30,6 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
     dialog.current?.close()
     try {
       await action.run()
-      if (clearGuest) setMessage('Guest history and the saved draft were cleared.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not clear this device. Check your browser settings.')
     }
@@ -66,7 +66,7 @@ export function PrivacySettings({ options, busy }: { options: PrivacyOptions; bu
           })}>Delete account</button>
         </>}
       </div>
-      {message && <p role="status" className="data-status">{message}</p>}
+      {guestCleared && !action && <p role="status" className="data-status">Guest history and the saved draft were cleared.</p>}
       {error && <p role="alert" className="sync-error">{error}</p>}
       <dialog ref={dialog} className="confirm-dialog" aria-labelledby="privacy-confirm" aria-describedby="privacy-description">
         <h2 id="privacy-confirm">{action?.label}?</h2>
