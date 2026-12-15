@@ -9,7 +9,7 @@ import {
 import { analyticsAvailable, getUsageConsent, setUsageConsent, subscribeUsageConsent } from '../analytics'
 
 const googleDescription =
-  'With your permission, Google Analytics uses a browser identifier to show how people move between screens and which features they use. Journal contents and account details stay out of these reports.'
+  'Off unless you turn it on. Google Analytics uses a browser identifier to show how people move between screens and which features they use. Journal contents and account details stay out of these reports.'
 const countsDescription =
   'Forbidden Fun Games counts app opens, journal starts, finishes and resumes, History searches, and Statistics views. Each action adds one to a daily total. We send the action name without a visitor ID or journal contents.'
 const noticeKey = 'puff-buddy.aggregate-notice.v1'
@@ -29,8 +29,8 @@ function useUsagePreference() {
   return { consent, choose, feedback }
 }
 
-export function UsageConsentPrompt() {
-  const { consent, choose, feedback } = useUsagePreference()
+/** Counts are on by default, so say so once. Google Analytics stays off until someone turns it on in Settings. */
+export function AggregateCountsNotice() {
   const countsEnabled = useSyncExternalStore(subscribeAggregate, getAggregateEnabled, getAggregateEnabled)
   const [noticeSeen, setNoticeSeen] = useState(() => {
     try {
@@ -39,10 +39,9 @@ export function UsageConsentPrompt() {
       return false
     }
   })
-  const askGoogle = analyticsAvailable() && consent === 'undecided'
-  if (!askGoogle && (!countsEnabled || noticeSeen)) return null
+  if (!countsEnabled || noticeSeen) return null
 
-  function dismissCountsNotice() {
+  function dismiss() {
     setNoticeSeen(true)
     try {
       window.localStorage.setItem(noticeKey, 'seen')
@@ -52,60 +51,24 @@ export function UsageConsentPrompt() {
   }
 
   return (
-    <aside className="sync-panel" aria-labelledby="usage-prompt-title">
-      <h2 className="block-title" id="usage-prompt-title">
-        {askGoogle ? 'Allow Google Analytics?' : 'Daily feature counts'}
+    <aside className="sync-panel" aria-labelledby="counts-notice-title">
+      <h2 className="block-title" id="counts-notice-title">
+        Daily feature counts
       </h2>
-      {countsEnabled && (
-        <p className="data-copy">
-          <strong>Aggregate counts are on.</strong> {countsDescription} You can turn counts off in Settings.
-        </p>
-      )}
-      {askGoogle && (
-        <p className="data-copy">
-          {googleDescription}
-          {countsEnabled && ' Decline turns both types of reporting off.'}
-        </p>
-      )}
+      <p className="data-copy">
+        <strong>Aggregate counts are on.</strong> {countsDescription} You can turn counts off in Settings.
+      </p>
       <a className="policy-link" href="./privacy.html#analytics" target="_blank" rel="noopener noreferrer">
         Usage analytics privacy details
       </a>
       <div className="data-actions">
-        {askGoogle ? (
-          <>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                choose(true)
-                if (countsEnabled) dismissCountsNotice()
-              }}
-            >
-              Allow analytics
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                if (aggregateAvailable()) setAggregateEnabled(false)
-                choose(false)
-              }}
-            >
-              Decline
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={dismissCountsNotice}>
-              Got it
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAggregateEnabled(false)}>
-              Turn off aggregate counts
-            </button>
-          </>
-        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={dismiss}>
+          Got it
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAggregateEnabled(false)}>
+          Turn off aggregate counts
+        </button>
       </div>
-      {feedback}
     </aside>
   )
 }

@@ -14,7 +14,7 @@ import { emptyHistorySearch } from './historySearch'
 import type { Session, Store } from './types'
 import type { useNavigation } from './useNavigation'
 import { trackScreen, trackUsage, type UsageScreen } from './analytics'
-import { UsageConsentPrompt } from './components/UsageAnalytics'
+import { AggregateCountsNotice } from './components/UsageAnalytics'
 
 export interface TrackerProps {
   store: Store
@@ -248,7 +248,7 @@ export function Tracker({
         </div>
       </header>
       {sync}
-      {view.name !== 'settings' && <UsageConsentPrompt />}
+      {view.name !== 'settings' && <AggregateCountsNotice />}
       <main className={'main' + (showActionbar ? ' has-actionbar' : '')}>
         <fieldset
           className="tracker-fields"

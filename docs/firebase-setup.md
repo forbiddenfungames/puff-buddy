@@ -56,10 +56,11 @@ reports would count some actions twice.
    the ID empty to turn off analytics for the build. Existing environments
    with `VITE_FIREBASE_DISABLED=true` also keep analytics off after rebuilding.
    Google sign-in remains available in both cases.
-4. Open the staging build in a fresh browser profile. Choose **Allow analytics**,
+4. Open the staging build in a fresh browser profile. Under
+   **Settings → Usage analytics**, turn on **Share usage with Google Analytics**,
    visit History and Statistics, and start and finish a test journal entry.
    In GA4 **Reports → Realtime**, check the event counts and page titles.
-   Under **Settings → Usage analytics**, turn sharing off, then switch screens.
+   In the same setting, turn sharing off, then switch screens.
    In the browser’s Network panel, confirm that subsequent actions generate no
    new GA collection requests. [Realtime reports](https://support.google.com/analytics/answer/9271392)
 
@@ -74,7 +75,7 @@ screens** and group by page title to compare views of `setup`, `live`,
 app records `journal_started`. [Events report](https://support.google.com/analytics/answer/12926615) · [Pages and screens report](https://support.google.com/analytics/answer/12926732)
 
 Reports begin when people opt in on this release. They cover guests and
-signed-in users who allow analytics and whose browsers deliver events. One
+signed-in users who turn it on in Settings and whose browsers deliver events. One
 person using multiple browsers or clearing cookies can count more than once.
 The app sends fixed screen and action names to GA4 and keeps journal contents,
 search text and Firebase account identifiers out of the events.
