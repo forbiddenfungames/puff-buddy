@@ -24,6 +24,7 @@ import {
 import type { PuffEvent, Session, Store } from './types'
 import { DEVICE_KEY as KEY, prepareGuestStorage } from './cloud/deviceRecovery'
 import { clearSetupDraft } from './setupDraft'
+import { useUnloadWarning } from './useUnloadWarning'
 
 const saveWarning =
   'Changes are only in this tab. Storage may be full, blocked or changed in another tab. Download a backup before leaving.'
@@ -117,15 +118,7 @@ export function useStore() {
     return () => window.removeEventListener('storage', changed)
   }, [saved])
 
-  useEffect(() => {
-    if (!unsaved) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unsaved])
+  useUnloadWarning(unsaved)
 
   const eraseGuest = () => {
     clearGuest(saved.raw)

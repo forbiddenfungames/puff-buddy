@@ -1,143 +1,77 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImportedData } from '../dataio'
 import type { View } from '../navigation'
+import type { JournalActions } from '../sessionRules'
 import type { Session } from '../types'
-import { syncError } from './firebase'
+import { useUnloadWarning } from '../useUnloadWarning'
 import { journalDatabase } from './database'
-import { emptyStore } from './model'
-import { migrateDevice } from './migration'
 import type { DeviceCopy } from './deviceRecovery'
-import { SessionRepository, type CloudSnapshot, type JournalScope } from './repository'
-import { OptimisticQueue } from './optimisticQueue'
-import { damageMessage } from './records'
+import { syncError } from './firebase'
+import { migrateDevice } from './migration'
+import { emptyStore } from './model'
+import type { NoteKey } from './noteCrypto'
 import { OfflineSessionJournal } from './offlineSessionJournal'
 import { optimisticActions } from './optimisticActions'
-import type { JournalActions } from '../sessionRules'
-import type { NoteKey } from './noteCrypto'
+import { OptimisticQueue } from './optimisticQueue'
+import { damageMessage } from './records'
+import { SessionRepository } from './repository'
 import { useHistoryPages } from './useHistoryPages'
+import { useJournalConnection } from './useJournalConnection'
 
+/**
+ * One account's journal: the server's data with this device's unsaved changes
+ * on top. The account and key are fixed for the life of the component, because
+ * queued changes belong to them. Mount it with a new React key to change either.
+ */
 export function useCloudStore(userId: string, view: View, key?: NoteKey) {
-  const repository = useMemo(() => new SessionRepository(journalDatabase(), userId, key), [userId, key])
-  const needsHistory = view.name === 'history' && (view.tab === 'statistics' || !!view.strain)
-  const detailId = view.name === 'detail' ? view.id : undefined
-  const requested = useMemo<JournalScope>(
-    () => (needsHistory ? 'all' : detailId ? { sessionId: detailId } : 'active'),
-    [needsHistory, detailId],
-  )
-  const [scope, setScope] = useState(requested)
-  const requestJournal = useCallback(() => setScope('all'), [])
-  const browse = view.name === 'history' && !needsHistory
-  const [visitedHistory, setVisitedHistory] = useState(false)
-  useEffect(() => {
-    if (browse) setVisitedHistory(true)
-  }, [browse])
-  const historyPage = useHistoryPages(repository, (browse || visitedHistory) && requested !== 'all' && scope !== 'all')
-  const [loaded, setLoaded] = useState<JournalScope | null>(null)
-  const [snapshot, setSnapshot] = useState<CloudSnapshot>({ store: emptyStore(), pending: false, cached: true })
-  const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState(false)
   const [store, setStore] = useState(emptyStore)
+  const [pending, setPending] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [loadError, setLoadError] = useState('')
+  const [offlineError, setOfflineError] = useState('')
   const [notice, setNotice] = useState('')
-  const [retry, setRetry] = useState(0)
-  const mounted = useRef(true)
   const working = useRef(false)
   const reconcileOnRetry = useRef(false)
-  const mutations = useMemo(
-    () =>
-      new OptimisticQueue(
-        emptyStore(),
-        (next, saving) => {
-          if (mounted.current) {
-            setStore(next)
-            setPending(saving)
-          }
-        },
-        e => {
-          reconcileOnRetry.current = true
-          if (mounted.current)
-            setError(
-              'Sync was interrupted. Some changes may already be saved. Choose Retry sync to check the latest data and finish any interrupted cleanup. ' +
-                syncError(e),
-            )
-        },
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- each repository needs its own queue with no pending changes
-    [repository],
-  )
-  const [offlineError, setOfflineError] = useState('')
-  const offline = useMemo(
-    () =>
-      new OfflineSessionJournal(
-        userId,
-        repository,
-        next => mutations.receive(next),
-        e => setOfflineError(syncError(e)),
-        setNotice,
-        () => !mutations.pendingBarrier,
-      ),
-    [userId, repository, mutations],
-  )
+
+  const [{ repository, mutations, offline }] = useState(() => {
+    const repository = new SessionRepository(journalDatabase(), userId, key)
+    const mutations = new OptimisticQueue(
+      emptyStore(),
+      (next, saving) => {
+        setStore(next)
+        setPending(saving)
+      },
+      e => {
+        reconcileOnRetry.current = true
+        setError(
+          'Sync was interrupted. Some changes may already be saved. Choose Retry sync to check the latest data and finish any interrupted cleanup. ' +
+            syncError(e),
+        )
+      },
+    )
+    const offline = new OfflineSessionJournal(
+      userId,
+      repository,
+      next => mutations.receive(next),
+      e => setOfflineError(syncError(e)),
+      setNotice,
+      () => !mutations.pendingBarrier,
+    )
+    return { repository, mutations, offline }
+  })
   useEffect(() => offline.connect(), [offline])
   useEffect(() => {
     if (!pending) offline.retry()
   }, [offline, pending])
+  useUnloadWarning(pending)
 
+  const connection = useJournalConnection(repository, view, mutations, offline, pending)
+  const { snapshot, reconnect, loadAll } = connection
+  const [visitedHistory, setVisitedHistory] = useState(false)
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!pending) return
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!mutations.pending) return
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
-  }, [mutations, pending])
-
-  useEffect(() => {
-    // The full journal can acknowledge every queued edit. Keep a narrower
-    // subscription until its edits settle, and reuse a full one across screens.
-    if (requested === 'all' || !mutations.pending) {
-      setScope(previous => (previous === 'all' ? previous : requested))
-    }
-  }, [requested, pending, mutations])
-
-  useEffect(() => {
-    let cancelled = false
-    setLoadError('')
-    setLoaded(null)
-    const stop = repository.subscribe(
-      next => {
-        if (cancelled) return
-        setSnapshot(next)
-        if (next.incomplete) {
-          setLoaded(null)
-          return
-        }
-        offline.receive(next.store)
-        setLoaded(scope)
-      },
-      e => {
-        if (cancelled) return
-        cancelled = true
-        stop()
-        setLoadError(syncError(e))
-      },
-      scope,
-    )
-    return () => {
-      cancelled = true
-      stop()
-    }
-  }, [repository, offline, retry, scope])
+    if (connection.browsing) setVisitedHistory(true)
+  }, [connection.browsing])
+  const historyPage = useHistoryPages(repository, (connection.browsing || visitedHistory) && connection.needsPages)
 
   const perform = useCallback(
     async <T>(operation: () => Promise<T>): Promise<T | undefined> => {
@@ -157,11 +91,11 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
       try {
         return await operation()
       } catch (e) {
-        if (mounted.current) setError(syncError(e))
+        setError(syncError(e))
         return undefined
       } finally {
         working.current = false
-        if (mounted.current) setBusy(false)
+        setBusy(false)
       }
     },
     [mutations, snapshot.pending, offline],
@@ -169,7 +103,7 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
 
   const uploadDeviceCopy = async (copy: DeviceCopy) => {
     const message = await perform(() => migrateDevice(repository, userId, copy))
-    if (message && mounted.current) setNotice(message)
+    if (message) setNotice(message)
   }
 
   const eraseAccountData = async () => {
@@ -216,13 +150,12 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
     [repository, mutations, perform, snapshot.cached, offline],
   )
 
-  const localDetail = detailId !== undefined && offline.entries.some(e => e.session.id === detailId)
+  // Sessions recorded here open before the server has seen them.
+  const pendingIds = new Set(offline.entries.map(entry => entry.session.id))
+  const offlinePending = pendingIds.size > 0
   const locallyReady =
-    localDetail ||
-    (view.name === 'session' && (offline.entries.length > 0 || (snapshot.incomplete && !navigator.onLine)))
-  const ready =
-    !loadError &&
-    (!!locallyReady || (loaded !== null && (loaded === 'all' || requested === 'active' || loaded === requested)))
+    (view.name === 'detail' && pendingIds.has(view.id)) ||
+    (view.name === 'session' && (offlinePending || (!!snapshot.incomplete && !navigator.onLine)))
   const loadStrainHistory = useCallback(() => repository.customStrains(), [repository])
   const watchSession = useCallback(
     (id: string, receive: (session: Session | undefined, cached: boolean) => void, fail: (message: string) => void) =>
@@ -238,7 +171,6 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
       ),
     [repository],
   )
-  const pendingIds = new Set(offline.entries.map(entry => entry.session.id))
   const localHistory = store.sessions.filter(s => pendingIds.has(s.id))
   const page = localHistory.length
     ? {
@@ -248,7 +180,6 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
         ),
       }
     : historyPage
-  const offlinePending = pendingIds.size > 0
   const damaged = damageMessage({
     sessions: [...new Set([...(snapshot.damage?.sessions ?? []), ...(historyPage.damaged ?? [])])],
     entries: snapshot.damage?.entries ?? 0,
@@ -256,15 +187,15 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
   return {
     store,
     actions,
-    ready,
+    ready: !connection.error && (locallyReady || connection.ready),
     busy,
-    error: loadError || offlineError || error,
-    loadFailed: !!loadError,
+    error: connection.error || offlineError || error,
+    loadFailed: !!connection.error,
     notice,
     damaged,
-    historyLoaded: loaded === 'all',
-    historyRequested: scope === 'all',
-    requestJournal,
+    historyLoaded: connection.complete,
+    historyRequested: connection.scope === 'all',
+    requestJournal: loadAll,
     historyPage: page,
     watchSession,
     loadStrainHistory,
@@ -272,15 +203,15 @@ export function useCloudStore(userId: string, view: View, key?: NoteKey) {
     offlinePending,
     canSignOutWithPending: offlinePending && !snapshot.pending && !pending,
     cached: snapshot.cached,
-    incomplete: !locallyReady && scope !== 'all' && !!snapshot.incomplete,
+    incomplete: !locallyReady && connection.scope !== 'all' && !!snapshot.incomplete,
     retry: () => {
       // Reconcile edits even if their session was finished or deleted while disconnected.
-      if (reconcileOnRetry.current || mutations.pending) setScope('all')
+      if (reconcileOnRetry.current || mutations.pending) loadAll()
       reconcileOnRetry.current = false
       setError('')
       setOfflineError('')
       offline.reload()
-      setRetry(n => n + 1)
+      reconnect()
     },
     uploadDeviceCopy,
     eraseAccountData,
