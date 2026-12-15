@@ -134,6 +134,12 @@ to `main` and manual dispatch. The [CI workflow](.github/workflows/ci.yml) runs
 the same checks on other branches. The deployment sets `BASE_PATH` to `./` so one
 build works at both `/puff-buddy/` and the root of a custom domain.
 
+The build writes a Content-Security-Policy into the journal page. It limits which
+sites the page can load code from and contact, based on the services you configure.
+If you add a service, allow its hosts in
+[content-security-policy.ts](tools/content-security-policy.ts) and test with
+`npm run build` and `npm run preview`, because the dev server does not apply it.
+
 Give the journal a dedicated hostname to keep other projects from accessing
 its browser storage. Browser storage stays with the old hostname. Before
 switching, export guest history, let pending changes sync and authorize the
