@@ -3,7 +3,7 @@ import { calls, database, failure, google, keyStorage, person, resetCloud, settl
 import { until } from './helpers'
 import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
-import { act, render, renderHook, screen } from '@testing-library/react'
+import { act, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 mock.module(new URL('../../src/cloud/AccountTracker.tsx', import.meta.url).href, {
@@ -216,6 +216,77 @@ test('a login that ends or changes elsewhere hides the journal and reloads', asy
     reload.mock.restore()
     resetCloud()
   }
+})
+
+const warning = () => screen.queryByRole('heading', { name: 'You’re signed out' })
+const openApp = async () => {
+  const view = render(<App />)
+  await screen.findByRole('heading', { name: /^(New session|Journal of .*)$/ })
+  return view
+}
+
+test('a login that ended by itself is announced before a new session', async () => {
+  const user = userEvent.setup()
+  google.client.currentUser = person('alice')
+  const signedIn = await openApp()
+  signedIn.unmount()
+  google.client.currentUser = null
+
+  const first = await openApp()
+  assert.ok(warning())
+  assert.ok(screen.getByText(/New sessions stay on this device/))
+  google.popup = () => {
+    throw failure('auth/popup-closed-by-user')
+  }
+  const signIn = () => within(warning()!.closest('section')!).getByRole('button', { name: 'Sign in with Google' })
+  await user.click(signIn())
+  assert.ok(warning(), 'a cancelled sign-in keeps the warning')
+  first.unmount()
+  await openApp()
+  assert.ok(warning(), 'so does a reload')
+
+  google.popup = () => person('alice')
+  await user.click(signIn())
+  assert.ok(await screen.findByRole('heading', { name: 'Journal of alice@example.test' }))
+})
+
+test('the warning stays away after it is dismissed', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem('puff-buddy.signed-in.v1', '1')
+  const view = await openApp()
+  await user.click(screen.getByRole('button', { name: 'Continue as guest' }))
+  assert.ok(!warning())
+  view.unmount()
+  await openApp()
+  assert.ok(!warning())
+})
+
+test('guests and people who signed out themselves see no warning', async () => {
+  const user = userEvent.setup()
+  const guest = await openApp()
+  assert.ok(!warning())
+  guest.unmount()
+
+  google.client.currentUser = person('alice')
+  const signedIn = await openApp()
+  // Another tab reloads the moment the login ends, before this one has finished.
+  let seenElsewhere: string | null = 'not checked'
+  google.listeners.add(next => {
+    if (!next) seenElsewhere = localStorage.getItem('puff-buddy.signed-in.v1')
+  })
+  await user.click(screen.getByRole('button', { name: 'Sign out' }))
+  assert.ok(await screen.findByRole('heading', { name: 'New session' }))
+  assert.equal(seenElsewhere, null)
+  assert.ok(!warning())
+  signedIn.unmount()
+  await openApp()
+  assert.ok(!warning())
+})
+
+test('a failed account deletion still counts as signed in', async () => {
+  const auth = await openAuth('alice')
+  await auth.run(a => a.deleteAccount(async () => false))
+  assert.equal(localStorage.getItem('puff-buddy.signed-in.v1'), '1')
 })
 
 test('the app moves between the guest journal and the account journal', async () => {

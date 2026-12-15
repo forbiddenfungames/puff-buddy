@@ -378,6 +378,17 @@ body:has(.main.has-actionbar) .policy-footer {
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
 }
+.signed-out-notice {
+  margin-bottom: 28px;
+  padding: 18px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 4px 6px 0 #183e2e24;
+}
+.signed-out-notice .data-actions {
+  align-items: center;
+}
 .sync-identity {
   display: flex;
   align-items: center;

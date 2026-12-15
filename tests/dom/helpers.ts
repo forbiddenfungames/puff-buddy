@@ -13,6 +13,8 @@ export const guestAuth: AuthState = {
   loading: false,
   busy: false,
   error: '',
+  signedOut: false,
+  dismissSignedOut: () => {},
   login: async () => {},
   confirmAccount: async () => {},
   logout: async () => {},

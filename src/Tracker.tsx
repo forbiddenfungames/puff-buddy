@@ -9,6 +9,7 @@ import type { JournalActions } from './sessionRules'
 import type { useCloudStore } from './cloud/useCloudStore'
 import { AccountMenu } from './components/AccountMenu'
 import { AppLogo } from './components/AppLogo'
+import { SignedOutNotice } from './components/SignedOutNotice'
 import { emptyHistorySearch } from './historySearch'
 import type { Session, Store } from './types'
 import type { useNavigation } from './useNavigation'
@@ -179,14 +180,17 @@ export function Tracker({
   } else {
     screen = 'setup'
     content = (
-      <SetupScreen
-        onStart={input => {
-          if (actions.startSession(input)) trackUsage('journal_started')
-        }}
-        sessions={store.sessions}
-        userId={userId}
-        loadStrainHistory={loadStrainHistory}
-      />
+      <>
+        <SignedOutNotice auth={account.auth} />
+        <SetupScreen
+          onStart={input => {
+            if (actions.startSession(input)) trackUsage('journal_started')
+          }}
+          sessions={store.sessions}
+          userId={userId}
+          loadStrainHistory={loadStrainHistory}
+        />
+      </>
     )
   }
 

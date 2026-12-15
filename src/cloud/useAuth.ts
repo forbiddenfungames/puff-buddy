@@ -13,6 +13,7 @@ import { eraseWithReauthentication } from './accountPrivacy'
 import { clearAccountDeviceCopies } from './deviceRecovery'
 import { forgetNoteKey, notePolicyCacheKey } from './deviceNoteKey'
 import { clearSetupDraft } from '../setupDraft'
+import { isSignInExpected, setSignInExpected } from './signInMemory'
 
 function google() {
   const provider = new GoogleAuthProvider()
@@ -25,6 +26,7 @@ export function useAuth() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [signedOut, setSignedOut] = useState(false)
   const changing = useRef(false)
   const previous = useRef<string>()
   useEffect(
@@ -46,6 +48,8 @@ export function useAuth() {
             return
           }
           previous.current = next?.uid
+          if (next) setSignInExpected(true)
+          setSignedOut(!next && isSignInExpected())
           setUser(next)
           setLoading(false)
         },
@@ -64,6 +68,8 @@ export function useAuth() {
     setError('')
     try {
       await signInWithPopup(auth, google())
+      setSignInExpected(true)
+      setSignedOut(false)
     } catch (e) {
       setError(syncError(e))
     } finally {
@@ -79,6 +85,8 @@ export function useAuth() {
     changing.current = true
     setBusy(true)
     setError('')
+    // Other tabs reload as soon as the login ends, so they must already know it was on purpose.
+    setSignInExpected(false)
     try {
       if (erase) {
         await eraseWithReauthentication({
@@ -108,6 +116,7 @@ export function useAuth() {
     } catch (e) {
       setError(syncError(e))
     } finally {
+      if (auth.currentUser) setSignInExpected(true)
       previous.current = auth.currentUser?.uid
       changing.current = false
       setUser(auth.currentUser)
@@ -119,6 +128,12 @@ export function useAuth() {
     loading,
     busy,
     error,
+    /** The last login here ended without the user signing out. */
+    signedOut,
+    dismissSignedOut: () => {
+      setSignInExpected(false)
+      setSignedOut(false)
+    },
     login,
     confirmAccount: async () => {
       if (!user || auth.currentUser?.uid !== user.uid) throw new Error('Sign in again to confirm your account.')
